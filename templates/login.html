@@ -1,47 +1,46 @@
-<!DOCTYPE html>
+<CodeBlock language="html" editable>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <title>Sign in · Bulk Email Sender</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='style.css') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Secure Mail Console</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-
 <body class="login-page">
+  <main class="login-card">
+    <span class="eyebrow">MAIL OPERATIONS</span>
+    <h1>Secure Mail Console</h1>
+    <p class="muted">Sign in to continue to your workspace.</p>
 
-    <main class="login-card">
 
-        <div class="app-title">➤ Bulk Email Sender</div>
+{% if error %}
+<div class="alert">{{ error }}</div>
+{% endif %}
 
-        <p>Sign in to continue to your workspace.</p>
+<form method="post" action="{{ url_for('login') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-        {% if error %}
-            <div class="error">{{ error }}</div>
-        {% endif %}
+<label for="password">Workspace password</label>
+<input
+        id="password"
+        name="password"
+        type="password"
+        placeholder="Enter workspace password"
+        autocomplete="current-password"
+        required
+      >
 
-        <form method="post" action="{{ url_for('login') }}">
+<button class="btn primary full" type="submit">
+Sign in
+</button>
+</form>
 
-            <label for="password">Workspace Password</label>
+<p class="footnote">
+Access is protected by the LOGIN_PASSWORD environment variable.
+</p>
 
-            <input
-                id="password"
-                name="password"
-                type="password"
-                placeholder="Enter password"
-                autocomplete="current-password"
-                required
-            >
-
-            <button class="primary-btn" type="submit">
-                Sign in ›
-            </button>
-
-        </form>
-
-    </main>
-
+  </main>
 </body>
 </html>
+</CodeBlock>
