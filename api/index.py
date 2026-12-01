@@ -47,7 +47,7 @@ SMTP_TIMEOUT = 25
 MAX_RECIPIENTS = 25
 SEND_DELAY_SECONDS = max(
     0.0,
-    min(float(os.getenv("SEND_DELAY_SECONDS", "3")), 30.0)
+    min(float(os.getenv("SEND_DELAY_SECONDS", "2")), 30.0)
 )
 
 EMAIL_RE = re.compile(
