@@ -1,4 +1,3 @@
-
 import os
 import re
 import ssl
@@ -72,8 +71,6 @@ if not LOGIN_PASSWORD:
         "LOGIN_PASSWORD is missing."
     )
 
-# Use a temporary key only to prevent an import-time crash.
-# Login is disabled below until the real secret is configured.
 app.secret_key = (
     SESSION_SECRET
     if len(SESSION_SECRET) >= 32
@@ -98,6 +95,8 @@ SMTP_PORT = 465
 SMTP_TIMEOUT = 25
 
 MAX_RECIPIENTS = 25
+
+# Existing sending settings preserved
 MAX_PARALLEL_SENDS = 4
 SEND_DELAY_SECONDS = 1.5
 
@@ -166,6 +165,7 @@ def ndjson(event):
 # =========================================================
 
 def personalize(value, recipient, html_mode=False):
+
     replacements = {
         "{{hi}}": recipient.get("hi", ""),
         "{{hello}}": recipient.get("hello", ""),
@@ -178,6 +178,7 @@ def personalize(value, recipient, html_mode=False):
     result = str(value or "")
 
     for placeholder, replacement in replacements.items():
+
         replacement = str(replacement or "")
 
         if html_mode:
@@ -196,6 +197,7 @@ def personalize(value, recipient, html_mode=False):
 # =========================================================
 
 def html_to_text(value):
+
     text = str(value or "")
 
     text = re.sub(
@@ -226,6 +228,7 @@ def html_to_text(value):
 # =========================================================
 
 def normalize_recipient(item):
+
     if isinstance(item, str):
         return {
             "email": item.strip().lower(),
@@ -240,6 +243,7 @@ def normalize_recipient(item):
         return None
 
     def safe_value(value, limit=200):
+
         return str(value or "").replace(
             "\r", " "
         ).replace(
@@ -260,10 +264,12 @@ def normalize_recipient(item):
 
 
 def clean_recipients(items):
+
     recipients = []
     seen = set()
 
     for item in items:
+
         recipient = normalize_recipient(item)
 
         if not recipient:
@@ -295,7 +301,9 @@ def build_message(
     body,
     is_html,
 ):
+
     if is_html:
+
         message = MIMEMultipart("alternative")
 
         message.attach(
@@ -313,7 +321,9 @@ def build_message(
                 "utf-8",
             )
         )
+
     else:
+
         message = MIMEText(
             body,
             "plain",
@@ -321,9 +331,11 @@ def build_message(
         )
 
     message["Subject"] = subject
+
     message["From"] = formataddr(
         (sender_name, gmail)
     )
+
     message["To"] = recipient
     message["Date"] = formatdate(localtime=True)
     message["Message-ID"] = make_msgid()
@@ -344,6 +356,7 @@ def send_one_email(
     is_html,
     recipient_data,
 ):
+
     recipient = recipient_data["email"]
 
     personalized_subject = personalize(
@@ -366,7 +379,7 @@ def send_one_email(
         is_html=is_html,
     )
 
-    # Pacing between worker starts.
+    # Preserve existing sending delay
     if SEND_DELAY_SECONDS > 0:
         time.sleep(SEND_DELAY_SECONDS)
 
@@ -377,6 +390,7 @@ def send_one_email(
     )
 
     try:
+
         context = ssl.create_default_context()
 
         with smtplib.SMTP_SSL(
@@ -396,6 +410,7 @@ def send_one_email(
             )
 
             if refused:
+
                 return {
                     "result": "failed",
                     "error": "SMTP refused this recipient.",
@@ -407,29 +422,95 @@ def send_one_email(
         }
 
     except smtplib.SMTPAuthenticationError:
+
         logger.exception("Gmail authentication failed")
 
         return {
             "result": "failed",
-            "error": "Gmail authentication failed. Check your Gmail App Password.",
-        }
-
-    except smtplib.SMTPRecipientsRefused:
-        return {
-            "result": "failed",
-            "error": "Recipient address was refused by Gmail SMTP.",
-        }
-
-    except smtplib.SMTPDataError as exc:
-        return {
-            "result": "failed",
             "error": (
-                "SMTP rejected the message. "
-                f"SMTP code: {exc.smtp_code}"
+                "Gmail authentication failed. "
+                "Check your Gmail App Password."
             ),
         }
 
-    except (smtplib.SMTPException, OSError, TimeoutError):
+    except smtplib.SMTPRecipientsRefused:
+
+        return {
+            "result": "failed",
+            "error": (
+                "Recipient address was refused by Gmail SMTP."
+            ),
+        }
+
+    except smtplib.SMTPDataError as exc:
+
+        response = exc.smtp_error
+
+        if isinstance(response, bytes):
+            response = response.decode(
+                "utf-8",
+                errors="replace",
+            )
+
+        response = re.sub(
+            r"\s+",
+            " ",
+            str(response or ""),
+        ).strip()[:240]
+
+        logger.warning(
+            "Gmail rejected message for %s (SMTP %s): %s",
+            recipient,
+            exc.smtp_code,
+            response,
+        )
+
+        return {
+            "result": "failed",
+            "error": (
+                f"Gmail rejected this message "
+                f"(SMTP {exc.smtp_code}). "
+                f"{response or 'Check Vercel Runtime Logs.'}"
+            ),
+        }
+
+    except smtplib.SMTPResponseException as exc:
+
+        response = exc.smtp_error
+
+        if isinstance(response, bytes):
+            response = response.decode(
+                "utf-8",
+                errors="replace",
+            )
+
+        response = re.sub(
+            r"\s+",
+            " ",
+            str(response or ""),
+        ).strip()[:240]
+
+        logger.warning(
+            "Gmail SMTP response for %s (SMTP %s): %s",
+            recipient,
+            exc.smtp_code,
+            response,
+        )
+
+        return {
+            "result": "failed",
+            "error": (
+                f"Gmail SMTP response {exc.smtp_code}. "
+                f"{response or 'Check Vercel Runtime Logs.'}"
+            ),
+        }
+
+    except (
+        smtplib.SMTPException,
+        OSError,
+        TimeoutError,
+    ):
+
         logger.exception(
             "SMTP error while sending to %s",
             recipient,
@@ -439,11 +520,13 @@ def send_one_email(
             "result": "failed",
             "error": (
                 "SMTP connection or sending error. "
-                "Check the Gmail account and recipient before retrying."
+                "Check the Gmail account and recipient "
+                "before retrying."
             ),
         }
 
     except Exception:
+
         logger.exception(
             "Unexpected email error for %s",
             recipient,
@@ -461,6 +544,7 @@ def send_one_email(
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+
     config_error = configuration_response()
 
     if config_error:
@@ -470,6 +554,7 @@ def login():
         return redirect(url_for("home"))
 
     if request.method == "GET":
+
         return render_template(
             "login.html",
             error=None,
@@ -481,9 +566,13 @@ def login():
         str(password),
         str(LOGIN_PASSWORD),
     ):
+
         return render_template(
             "login.html",
-            error="Incorrect password. Please check your Vercel LOGIN_PASSWORD.",
+            error=(
+                "Incorrect password. Please check "
+                "your Vercel LOGIN_PASSWORD."
+            ),
         ), 401
 
     session.clear()
@@ -495,7 +584,9 @@ def login():
 
 @app.route("/logout", methods=["GET", "POST"])
 def logout():
+
     session.clear()
+
     return redirect(url_for("login"))
 
 
@@ -505,6 +596,7 @@ def logout():
 
 @app.route("/")
 def home():
+
     config_error = configuration_response()
 
     if config_error:
@@ -522,12 +614,14 @@ def home():
 
 @app.route("/send-batch", methods=["POST"])
 def send_batch():
+
     config_error = configuration_response()
 
     if config_error:
         return config_error
 
     if not is_logged_in():
+
         return json_error(
             "Your login session expired. Please sign in again.",
             401,
@@ -558,6 +652,7 @@ def send_batch():
     )
 
     body = str(data.get("body", ""))
+
     is_html = data.get("is_html") is True
 
     recipient_input = data.get("recipients", [])
@@ -589,6 +684,7 @@ def send_batch():
         return json_error("Message body is too large.")
 
     if not consent_confirmed:
+
         return json_error(
             "Confirm that recipients agreed to receive this email."
         )
@@ -599,11 +695,13 @@ def send_batch():
     recipients = clean_recipients(recipient_input)
 
     if not recipients:
+
         return json_error(
             "No valid recipient email addresses found."
         )
 
     if len(recipients) > MAX_RECIPIENTS:
+
         return json_error(
             f"Maximum {MAX_RECIPIENTS} recipients per batch."
         )
@@ -614,7 +712,9 @@ def send_batch():
 
     @stream_with_context
     def generate():
+
         total = len(recipients)
+
         sent = 0
         failed = 0
 
@@ -641,16 +741,20 @@ def send_batch():
                     is_html,
                     recipient,
                 ): recipient["email"]
+
                 for recipient in recipients
             }
 
             for future in as_completed(futures):
+
                 address = futures[future]
 
                 try:
+
                     result = future.result()
 
                 except Exception:
+
                     logger.exception(
                         "Worker error for %s",
                         address,
@@ -711,12 +815,17 @@ def send_batch():
 
 @app.route("/health")
 def health():
+
     return jsonify({
         "status": "ok",
         "service": "Secure Mail Console",
         "smtp_host": SMTP_HOST,
         "max_recipients": MAX_RECIPIENTS,
         "parallel_sends": MAX_PARALLEL_SENDS,
+        "send_delay_seconds": SEND_DELAY_SECONDS,
+        "delivery_status_note": (
+            "SMTP acceptance does not confirm Inbox placement."
+        ),
         "configuration_ok": not CONFIG_ERRORS,
         "configuration_errors": CONFIG_ERRORS,
     })
@@ -728,6 +837,7 @@ def health():
 
 @app.errorhandler(413)
 def request_too_large(error):
+
     return json_error(
         "Request is too large.",
         413,
@@ -736,11 +846,18 @@ def request_too_large(error):
 
 @app.errorhandler(500)
 def internal_server_error(error):
-    logger.exception("Internal server error: %s", error)
+
+    logger.exception(
+        "Internal server error: %s",
+        error,
+    )
 
     return jsonify({
         "success": False,
-        "message": "Internal server error. Check Vercel Runtime Logs.",
+        "message": (
+            "Internal server error. "
+            "Check Vercel Runtime Logs."
+        ),
     }), 500
 
 
@@ -749,6 +866,7 @@ def internal_server_error(error):
 # =========================================================
 
 if __name__ == "__main__":
+
     app.run(
         host="0.0.0.0",
         port=5000,
