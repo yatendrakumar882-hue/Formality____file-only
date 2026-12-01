@@ -3,1149 +3,834 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Secure Mail Console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Dashboard</title>
 
 <style>
 :root {
-    --navy: #101d3b;
-    --blue: #3457e5;
-    --light: #f1f4fb;
-    --border: #dce4f2;
-    --muted: #7484a4;
-    --green: #0b9b60;
-    --red: #e64b4b;
-    --orange: #d98b14;
+    --bg: #0b1020;
+    --panel: #121a2d;
+    --panel2: #182238;
+    --border: #293650;
+    --text: #edf2ff;
+    --muted: #9ba9c3;
+    --accent: #6d8cff;
+    --green: #27c98b;
+    --red: #ff6577;
+    --yellow: #ffc45c;
 }
 
-* {
-    box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
     margin: 0;
-    background: var(--light);
-    color: #14213d;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 13px;
+    padding: 25px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Arial, sans-serif;
 }
 
-.topbar {
-    height: 59px;
-    background: var(--navy);
-    color: white;
+.container {
+    max-width: 1450px;
+    margin: auto;
+}
+
+header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 0 max(calc((100% - 1050px)/2), 22px);
+    gap: 15px;
+    margin-bottom: 25px;
+    flex-wrap: wrap;
 }
 
-.brand-small {
-    font-size: 9px;
-    letter-spacing: 2px;
-    color: #a8b9ff;
-    font-weight: bold;
-    margin-bottom: 3px;
+header h1 {
+    font-size: 25px;
+    margin: 0;
 }
 
-.brand {
-    font-size: 17px;
-    font-weight: bold;
+header p {
+    color: var(--muted);
+    margin: 7px 0 0;
+    font-size: 13px;
 }
 
-.logout {
-    background: #f3f5fb;
-    color: #152344;
-    border: 0;
-    padding: 9px 17px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-weight: bold;
+.header-status {
+    color: var(--green);
+    font-size: 13px;
 }
 
-.layout {
-    max-width: 1050px;
-    margin: 20px auto;
+.dashboard {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 17px;
-    padding: 0 12px;
+    gap: 20px;
     align-items: start;
 }
 
 .panel {
-    background: white;
-    border: 1px solid #e1e7f1;
-    border-radius: 16px;
-    padding: 19px;
-    box-shadow: 0 8px 25px rgba(25,48,90,.045);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 22px;
     min-width: 0;
 }
 
-.panel + .panel {
-    margin-top: 17px;
-}
-
-.eyebrow {
-    font-size: 9px;
-    color: #8292b3;
-    font-weight: bold;
-    letter-spacing: 1.8px;
-    margin-bottom: 5px;
-}
-
-.panel-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 16px;
-}
-
-.panel-heading h2 {
-    font-size: 16px;
-    margin: 0;
-    color: #102044;
-}
-
-.pill {
-    background: #eef2ff;
-    color: #3457e5;
-    font-size: 9px;
-    padding: 6px 10px;
-    border-radius: 20px;
-    font-weight: bold;
-    white-space: nowrap;
-}
-
-.field-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
+.panel h2 {
+    margin: 0 0 20px;
+    font-size: 19px;
 }
 
 .field {
-    min-width: 0;
+    margin-bottom: 16px;
 }
 
 label {
     display: block;
-    font-size: 11px;
-    font-weight: bold;
-    color: #142344;
-    margin: 0 0 7px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #cbd5e8;
 }
 
-input,
-textarea {
+input, textarea {
     width: 100%;
+    padding: 12px 13px;
     border: 1px solid var(--border);
     border-radius: 9px;
-    padding: 11px;
-    font: inherit;
-    color: #243450;
+    background: var(--panel2);
+    color: var(--text);
+    font-size: 14px;
     outline: none;
-    background: white;
+    font-family: inherit;
 }
 
-input:focus,
-textarea:focus {
-    border-color: #6682f1;
-    box-shadow: 0 0 0 3px rgba(52,87,229,.08);
-}
-
-input {
-    height: 39px;
+input:focus, textarea:focus {
+    border-color: var(--accent);
 }
 
 textarea {
+    min-height: 180px;
     resize: vertical;
-    min-height: 112px;
-    line-height: 1.55;
-}
-
-.field-help {
-    color: var(--muted);
-    font-size: 9px;
-    line-height: 1.6;
-    margin-top: 7px;
-}
-
-.password-wrap {
-    position: relative;
-}
-
-.password-wrap input {
-    padding-right: 40px;
-}
-
-.eye {
-    position: absolute;
-    right: 9px;
-    top: 9px;
-    border: 0;
-    background: transparent;
-    color: #71809c;
-    cursor: pointer;
-    padding: 2px;
-}
-
-.message-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin: 17px 0 7px;
-}
-
-.message-head label {
-    margin: 0;
-}
-
-.check-row {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    margin-top: 14px;
-    font-size: 10px;
     line-height: 1.5;
 }
 
-.check-row input {
-    width: 13px;
-    height: 13px;
-    margin: 1px 0 0;
-    flex: 0 0 auto;
-    accent-color: var(--blue);
-}
-
-.check-row label {
-    margin: 0;
-    font-size: 10px;
-    font-weight: bold;
+input::placeholder, textarea::placeholder {
+    color: #71809b;
 }
 
 .hint {
     color: var(--muted);
-    font-size: 9px;
-    margin-top: 10px;
+    font-size: 11px;
+    margin-top: 6px;
+}
+
+.consent {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 17px 0;
+    color: var(--muted);
+    font-size: 12px;
     line-height: 1.5;
 }
 
-.actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr auto;
-    gap: 8px;
-    margin-top: 14px;
+.consent input {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    flex-shrink: 0;
 }
 
-.btn {
-    padding: 11px 12px;
-    border: 0;
-    border-radius: 8px;
-    font-size: 10px;
+.buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+button {
+    padding: 12px 18px;
+    border: none;
+    border-radius: 9px;
     font-weight: bold;
     cursor: pointer;
+    font-size: 13px;
 }
 
-.btn-primary {
-    color: white;
-    background: var(--blue);
-}
-
-.btn-primary:hover {
-    background: #2848d0;
-}
-
-.btn-secondary {
-    color: #71809b;
-    background: #f1f3f8;
-}
-
-.btn-clear {
-    color: #34415d;
-    background: #edf1f8;
-}
-
-.btn:disabled {
-    opacity: .45;
+button:disabled {
+    opacity: .5;
     cursor: not-allowed;
 }
 
-.status-message {
-    background: #f2f5fb;
-    color: #647492;
-    border-radius: 8px;
-    padding: 11px;
-    margin-top: 11px;
-    font-size: 10px;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
+.send-btn {
+    background: var(--accent);
+    color: white;
+    flex: 1;
 }
 
-.status-message.error {
-    background: #fff0f0;
-    color: #b42318;
+.secondary-btn {
+    background: #26334c;
+    color: white;
 }
 
-.status-message.success {
-    background: #eaf8f1;
-    color: #087b50;
-}
-
-.stats-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 9px;
-    margin-top: 15px;
-}
-
-.stat {
-    border: 1px solid #e3e9f4;
-    background: #f6f8fc;
-    border-radius: 11px;
-    padding: 13px;
-}
-
-.stat-title {
-    color: #7d8ca8;
-    font-size: 9px;
-    letter-spacing: 1px;
-    font-weight: bold;
-}
-
-.stat-number {
-    font-size: 21px;
-    font-weight: bold;
-    margin-top: 7px;
-}
-
-.green {
-    color: var(--green);
-}
-
-.red {
-    color: var(--red);
-}
-
-.orange {
-    color: var(--orange);
-}
-
-.progress-track {
-    height: 6px;
-    border-radius: 20px;
-    background: #e7ebf4;
-    margin: 15px 0 18px;
-    overflow: hidden;
-}
-
-.progress-fill {
-    width: 0%;
-    height: 100%;
-    background: var(--blue);
-    transition: width .25s;
+.stop-btn {
+    background: #55303a;
+    color: #ffb6c0;
 }
 
 .section-title {
-    font-size: 11px;
-    font-weight: bold;
-    margin: 0 0 10px;
+    font-size: 14px;
+    margin: 23px 0 12px;
 }
 
-.results-box {
-    min-height: 46px;
-    max-height: 220px;
-    overflow-y: auto;
-    padding: 12px;
-    border: 1px solid #e3e9f4;
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.stat {
+    background: var(--panel2);
+    padding: 14px;
+    border: 1px solid var(--border);
     border-radius: 10px;
-    color: #7b8aa5;
-    font-size: 10px;
-    line-height: 1.7;
+}
+
+.stat span {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    margin-bottom: 8px;
+}
+
+.stat strong {
+    font-size: 22px;
+}
+
+.progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 20px;
+    background: #26334c;
+    overflow: hidden;
+    margin: 12px 0;
+}
+
+.progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--green);
+    transition: width .25s ease;
+}
+
+.progress-info {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 12px;
+    gap: 10px;
+}
+
+.status-message {
+    padding: 12px;
+    border-radius: 9px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    margin-top: 15px;
     overflow-wrap: anywhere;
 }
 
-.result-item {
-    padding: 6px 0;
-    border-bottom: 1px solid #edf0f6;
-}
+.status-message.success { color: var(--green); }
+.status-message.error { color: var(--red); }
 
-.result-item:last-child {
-    border: 0;
-}
-
-.result-ok {
-    color: var(--green);
-}
-
-.result-fail {
-    color: var(--red);
-}
-
-.result-pending {
-    color: var(--orange);
-}
-
-.explanation {
-    margin-top: 12px;
-    padding: 11px;
+.recipient-list {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
     border-radius: 9px;
-    background: #f4f6fb;
-    color: #7483a1;
-    font-size: 9px;
-    line-height: 1.65;
+    margin-top: 10px;
 }
 
-@media(max-width:760px) {
-    .layout {
-        grid-template-columns: 1fr;
-        max-width: 540px;
-    }
-
-    .topbar {
-        padding: 0 16px;
-    }
+.recipient-row {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
 }
 
-@media(max-width:420px) {
-    .field-grid {
-        grid-template-columns: 1fr;
-    }
+.recipient-row:last-child { border-bottom: none; }
 
-    .actions {
-        grid-template-columns: 1fr 1fr;
-    }
+.recipient-email {
+    overflow-wrap: anywhere;
+}
 
-    .btn-clear {
-        grid-column: span 2;
-    }
+.recipient-status {
+    white-space: nowrap;
+    color: var(--muted);
+}
 
-    .panel {
-        padding: 15px;
-    }
+.recipient-status.sent { color: var(--green); }
+.recipient-status.failed { color: var(--red); }
+
+.log {
+    height: 190px;
+    overflow-y: auto;
+    background: #090e1a;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.7;
+    color: #b6c4dc;
+    overflow-wrap: anywhere;
+}
+
+.log-line { margin-bottom: 4px; }
+.log-good { color: var(--green); }
+.log-bad { color: var(--red); }
+.log-warn { color: var(--yellow); }
+
+.footer {
+    text-align: center;
+    color: #71809b;
+    font-size: 11px;
+    margin-top: 22px;
+}
+
+@media(max-width: 850px) {
+    body { padding: 14px; }
+    .dashboard { grid-template-columns: 1fr; }
+    .panel { padding: 17px; }
+}
+
+@media(max-width: 420px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .buttons button { width: 100%; }
 }
 </style>
 </head>
 
 <body>
+<div class="container">
 
-<header class="topbar">
+<header>
     <div>
-        <div class="brand-small">MAIL OPERATIONS</div>
-        <div class="brand">Secure Mail Console</div>
+        <h1>Email Sending Dashboard</h1>
+        <p>Compose, send and monitor your email delivery process.</p>
     </div>
+    <div class="header-status">● Secure Dashboard</div>
+</header>
 
-    <form method="POST" action="/logout">
+<div class="dashboard">
+
+<!-- LEFT PANEL -->
+<section class="panel">
+    <h2>Compose Email</h2>
+
+    <form id="emailForm" autocomplete="off">
+
         <input
             type="hidden"
             name="csrf_token"
             value="{{ csrf_token }}"
         >
-        <button class="logout" type="submit">Log out</button>
-    </form>
-</header>
 
-<main class="layout">
-
-    <!-- LEFT: MESSAGE BUILDER -->
-
-    <section class="panel">
-
-        <div class="panel-heading">
-            <div>
-                <div class="eyebrow">MESSAGE BUILDER</div>
-                <h2>Compose email</h2>
-            </div>
-
-            <span class="pill">Gmail SMTP</span>
+        <div class="field">
+            <label for="sender_name">Sender Name</label>
+            <input
+                id="sender_name"
+                name="sender_name"
+                type="text"
+                placeholder="Your sender name"
+                maxlength="100"
+                required
+            >
         </div>
 
-        <form id="emailForm">
-
+        <div class="field">
+            <label for="sender_email">Gmail Address</label>
             <input
-                type="hidden"
-                name="csrf_token"
-                value="{{ csrf_token }}"
+                id="sender_email"
+                name="sender_email"
+                type="email"
+                placeholder="yourname@gmail.com"
+                required
             >
+        </div>
 
-            <div class="field-grid">
-
-                <div class="field">
-                    <label for="sender_name">Sender Name</label>
-
-                    <input
-                        id="sender_name"
-                        name="sender_name"
-                        placeholder="Your name or business"
-                        maxlength="100"
-                        required
-                    >
-                </div>
-
-                <div class="field">
-                    <label for="sender_email">Your Gmail</label>
-
-                    <input
-                        id="sender_email"
-                        name="sender_email"
-                        type="email"
-                        placeholder="you@gmail.com"
-                        required
-                    >
-                </div>
-
-                <div class="field">
-                    <label for="app_password">App Password</label>
-
-                    <div class="password-wrap">
-                        <input
-                            id="app_password"
-                            name="app_password"
-                            type="password"
-                            placeholder="Gmail App Password"
-                            autocomplete="off"
-                            required
-                        >
-
-                        <button
-                            type="button"
-                            class="eye"
-                            id="togglePassword"
-                            aria-label="Show password"
-                        >◉</button>
-                    </div>
-                </div>
-
-                <div class="field">
-                    <label for="subject">Email Subject</label>
-
-                    <input
-                        id="subject"
-                        name="subject"
-                        placeholder="Email subject"
-                        maxlength="200"
-                        required
-                    >
-                </div>
-
+        <div class="field">
+            <label for="app_password">Gmail App Password</label>
+            <input
+                id="app_password"
+                name="app_password"
+                type="password"
+                placeholder="Enter Gmail App Password"
+                autocomplete="new-password"
+                required
+            >
+            <div class="hint">
+                Use a Gmail App Password, not your normal Gmail password.
             </div>
+        </div>
 
-            <div class="message-head">
-                <label for="body">
-                    Message body (plain text only)
-                </label>
-            </div>
+        <div class="field">
+            <label for="subject">Email Subject</label>
+            <input
+                id="subject"
+                name="subject"
+                type="text"
+                placeholder="Enter email subject"
+                maxlength="200"
+                required
+            >
+        </div>
 
+        <div class="field">
+            <label for="body">Email Message</label>
             <textarea
                 id="body"
                 name="body"
-                placeholder="Write your email message here."
+                placeholder="Write your plain-text email here..."
+                maxlength="50000"
                 required
             ></textarea>
-
-            <div class="field-help">
-                Plain text only. HTML, tracking pixels, URLs and
-                mailto links are not allowed.
-            </div>
-
-            <div class="field-help">
-                Placeholders:
-                {{ '{{hi}}' }},
-                {{ '{{hello}}' }},
-                {{ '{{thanks}}' }},
-                {{ '{{name}}' }},
-                {{ '{{email}}' }},
-                {{ '{{ref_code}}' }}
-            </div>
-
-            <div class="check-row">
-                <input
-                    type="checkbox"
-                    id="consent"
-                    name="consent"
-                    required
-                >
-
-                <label for="consent">
-                    I confirm these recipients agreed to receive this email.
-                </label>
-            </div>
-
             <div class="hint">
-                Send only to people who have explicitly agreed to receive
-                your messages. Unsubscribe requests must be honored.
+                Personalization: {{hi}}, {{hello}}, {{thanks}},
+                {{name}}, {{email}}, {{ref_code}}
             </div>
+        </div>
 
-            <div class="actions">
-
-                <button
-                    type="submit"
-                    class="btn btn-primary"
-                    id="sendBtn"
-                >
-                    ➤ Send All
-                </button>
-
-                <button
-                    type="button"
-                    class="btn btn-secondary"
-                    id="stopBtn"
-                    disabled
-                >
-                    Stop UI Updates
-                </button>
-
-                <button
-                    type="button"
-                    class="btn btn-clear"
-                    id="clearBtn"
-                >
-                    Clear All
-                </button>
-
-            </div>
-
-            <div
-                class="status-message"
-                id="sendMessage"
-                role="status"
+        <div class="consent">
+            <input
+                type="checkbox"
+                id="consent"
+                name="consent"
+                value="yes"
+                required
             >
-                Ready to send.
-            </div>
-
-        </form>
-    </section>
-
-
-    <!-- RIGHT: RECIPIENTS AND PROGRESS -->
-
-    <section>
-
-        <div class="panel">
-
-            <div class="panel-heading">
-                <div>
-                    <h2>👥 Recipients</h2>
-
-                    <div class="field-help">
-                        Paste email addresses separated by commas or new lines
-                    </div>
-                </div>
-
-                <span class="pill" id="recipientCount">
-                    0 found
-                </span>
-            </div>
-
-            <textarea
-                id="recipients"
-                name="recipients"
-                form="emailForm"
-                placeholder="person@example.com&#10;another@example.com"
-                style="min-height:112px"
-            ></textarea>
-
-            <div class="field-help">
-                Maximum {{ max_recipients }} unique, valid addresses per batch.
-            </div>
-
+            <label for="consent">
+                I confirm that all recipients have agreed to receive
+                these emails, and I will respect unsubscribe requests.
+            </label>
         </div>
 
+        <div class="buttons">
+            <button
+                type="submit"
+                class="send-btn"
+                id="sendButton"
+            >
+                Send All
+            </button>
 
-        <div class="panel">
+            <button
+                type="button"
+                class="secondary-btn"
+                id="clearButton"
+            >
+                Clear All
+            </button>
+        </div>
+    </form>
+</section>
 
-            <div class="panel-heading">
-                <div>
-                    <div class="eyebrow">LIVE STATUS</div>
-                    <h2>Progress monitor</h2>
-                </div>
 
-                <span class="pill" id="statusPill">
-                    Ready
-                </span>
-            </div>
+<!-- RIGHT PANEL -->
+<section class="panel">
+    <h2>Recipients & Live Progress Monitor</h2>
 
-            <div class="stats-grid">
+    <div class="field">
+        <label for="recipients">Recipient Email Addresses</label>
+        <textarea
+            id="recipients"
+            name="recipients"
+            placeholder="recipient1@example.com&#10;recipient2@example.com&#10;recipient3@example.com"
+            style="min-height:150px"
+        ></textarea>
+        <div class="hint">
+            One email address per line. Maximum 25 unique recipients.
+        </div>
+    </div>
 
-                <div class="stat">
-                    <div class="stat-title">TOTAL</div>
-                    <div class="stat-number" id="totalCount">0</div>
-                </div>
+    <div class="section-title">Sending Statistics</div>
 
-                <div class="stat">
-                    <div class="stat-title">SMTP ACCEPTED</div>
-                    <div class="stat-number green" id="acceptedCount">0</div>
-                </div>
-
-                <div class="stat">
-                    <div class="stat-title">FAILED</div>
-                    <div class="stat-number red" id="failedCount">0</div>
-                </div>
-
-                <div class="stat">
-                    <div class="stat-title">REMAINING</div>
-                    <div class="stat-number orange" id="remainingCount">0</div>
-                </div>
-
-            </div>
-
-            <div class="progress-track">
-                <div
-                    class="progress-fill"
-                    id="progressFill"
-                ></div>
-            </div>
-
-            <h3 class="section-title">
-                Individual email status
-            </h3>
-
-            <div class="results-box" id="individualResults">
-                Individual recipient results will appear here.
-            </div>
-
-            <div class="explanation">
-                SMTP Accepted means Gmail accepted the message for
-                processing; it does not confirm Inbox placement.
-                Check Gmail Sent before retrying an interrupted batch.
-            </div>
-
+    <div class="stats">
+        <div class="stat">
+            <span>Total</span>
+            <strong id="totalCount">0</strong>
         </div>
 
-    </section>
+        <div class="stat">
+            <span>Accepted</span>
+            <strong id="sentCount">0</strong>
+        </div>
 
-</main>
+        <div class="stat">
+            <span>Failed</span>
+            <strong id="failedCount">0</strong>
+        </div>
+    </div>
+
+    <div class="section-title">Live Progress</div>
+
+    <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <div class="progress-info">
+        <span id="progressText">0% completed</span>
+        <span id="progressNumbers">0 / 0</span>
+    </div>
+
+    <div class="status-message" id="statusMessage">
+        Ready. Add recipients and compose your email.
+    </div>
+
+    <div class="section-title">Recipient Status</div>
+
+    <div class="recipient-list" id="recipientList">
+        <div class="recipient-row">
+            <span class="recipient-email">No recipients yet</span>
+            <span class="recipient-status">Waiting</span>
+        </div>
+    </div>
+
+    <div class="section-title">Live Activity Log</div>
+
+    <div class="log" id="activityLog">
+        <div class="log-line">Dashboard ready.</div>
+        <div class="log-line">Waiting for Send All...</div>
+    </div>
+
+    <div class="buttons" style="margin-top:12px">
+        <button
+            type="button"
+            class="secondary-btn"
+            id="clearLogButton"
+        >
+            Clear Activity Log
+        </button>
+    </div>
+
+</section>
+</div>
+
+<div class="footer">
+    Email Sending Dashboard · Secure SMTP Connection
+</div>
+</div>
 
 
 <script>
 "use strict";
 
 const form = document.getElementById("emailForm");
-const recipientsBox = document.getElementById("recipients");
-const sendBtn = document.getElementById("sendBtn");
-const stopBtn = document.getElementById("stopBtn");
-const clearBtn = document.getElementById("clearBtn");
-const resultBox = document.getElementById("individualResults");
-const sendMessage = document.getElementById("sendMessage");
-const statusPill = document.getElementById("statusPill");
+const sendButton = document.getElementById("sendButton");
+const clearButton = document.getElementById("clearButton");
+const clearLogButton = document.getElementById("clearLogButton");
+
+const recipientsInput = document.getElementById("recipients");
+const totalCount = document.getElementById("totalCount");
+const sentCount = document.getElementById("sentCount");
+const failedCount = document.getElementById("failedCount");
+
+const progressFill = document.getElementById("progressFill");
+const progressText = document.getElementById("progressText");
+const progressNumbers = document.getElementById("progressNumbers");
+
+const statusMessage = document.getElementById("statusMessage");
+const recipientList = document.getElementById("recipientList");
+const activityLog = document.getElementById("activityLog");
 
 let sending = false;
-let stopUiUpdates = false;
+let stopReadingUpdates = false;
+let currentReader = null;
 
-let accepted = 0;
-let failed = 0;
-let suppressed = 0;
-let total = 0;
+let stats = {
+    total: 0,
+    sent: 0,
+    failed: 0,
+    current: 0
+};
 
+function addLog(message, type = "") {
+    const line = document.createElement("div");
+    line.className = "log-line " + type;
 
-function showMessage(message, type = "") {
-    sendMessage.textContent = message;
-    sendMessage.className = "status-message " + type;
+    const now = new Date().toLocaleTimeString();
+    line.textContent = "[" + now + "] " + message;
+
+    activityLog.appendChild(line);
+    activityLog.scrollTop = activityLog.scrollHeight;
 }
 
-
-function parseAddresses(value) {
-    const seen = new Set();
-
-    return value
-        .split(/[,;\s]+/)
-        .map(value => value.trim().toLowerCase())
-        .filter(value => {
-            if (!value || seen.has(value)) {
-                return false;
-            }
-
-            seen.add(value);
-            return true;
-        });
+function setStatus(message, type = "") {
+    statusMessage.textContent = message;
+    statusMessage.className = "status-message " + type;
 }
-
-
-function validAddress(value) {
-    return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value);
-}
-
-
-function updateRecipientCount() {
-    const all = parseAddresses(recipientsBox.value);
-
-    const valid = all.filter(validAddress);
-
-    document.getElementById("recipientCount").textContent =
-        valid.length + " found";
-
-    return valid;
-}
-
 
 function updateStats() {
-    const remaining = Math.max(
-        0,
-        total - accepted - failed - suppressed
-    );
+    totalCount.textContent = stats.total;
+    sentCount.textContent = stats.sent;
+    failedCount.textContent = stats.failed;
 
-    document.getElementById("totalCount").textContent = total;
-
-    document.getElementById("acceptedCount").textContent =
-        accepted;
-
-    document.getElementById("failedCount").textContent =
-        failed;
-
-    document.getElementById("remainingCount").textContent =
-        remaining;
-
-    const completed = accepted + failed + suppressed;
-
-    const percent = total
-        ? (completed / total) * 100
+    const completed = stats.sent + stats.failed;
+    const percent = stats.total
+        ? Math.min(100, Math.round((completed / stats.total) * 100))
         : 0;
 
-    document.getElementById("progressFill").style.width =
-        percent + "%";
+    progressFill.style.width = percent + "%";
+    progressText.textContent = percent + "% completed";
+    progressNumbers.textContent =
+        completed + " / " + stats.total;
 }
 
-
-function addResult(address, state, detail = "") {
-
-    if (stopUiUpdates) {
-        return;
-    }
-
-    if (
-        resultBox.textContent.includes(
-            "Individual recipient results will appear here."
-        )
-    ) {
-        resultBox.textContent = "";
-    }
-
-    const row = document.createElement("div");
-
-    row.className = "result-item";
-
-    const label = document.createElement("strong");
-
-    label.className =
-        state === "accepted"
-            ? "result-ok"
-            : state === "failed"
-                ? "result-fail"
-                : "result-pending";
-
-    label.textContent =
-        state === "accepted"
-            ? "ACCEPTED "
-            : state === "failed"
-                ? "FAILED "
-                : "NOT SENT ";
-
-    const addressText = document.createElement("span");
-
-    addressText.textContent = address;
-
-    row.appendChild(label);
-    row.appendChild(addressText);
-
-    if (detail) {
-        const info = document.createElement("div");
-
-        info.className = "field-help";
-        info.textContent = detail;
-
-        row.appendChild(info);
-    }
-
-    resultBox.appendChild(row);
+function getRecipientAddresses() {
+    return recipientsInput.value
+        .replace(/,/g, "\n")
+        .replace(/;/g, "\n")
+        .split(/\r?\n/)
+        .map(x => x.trim())
+        .filter(Boolean);
 }
 
-
-function handleEvent(data) {
-
-    if (stopUiUpdates) {
-        return;
-    }
-
-    if (data.type === "start") {
-
-        total = data.total || 0;
-        accepted = data.accepted || 0;
-        failed = data.failed || 0;
-        suppressed = data.suppressed || 0;
-
-        statusPill.textContent = "Starting";
-
-        showMessage(data.message || "Starting...");
-
-        updateStats();
-    }
-
-    else if (data.type === "accepted") {
-
-        accepted = data.accepted;
-        failed = data.failed;
-
-        updateStats();
-
-        addResult(
-            data.email,
-            "accepted",
-            "Gmail accepted this message via SMTP."
-        );
-
-        statusPill.textContent = "Sending";
-
-        showMessage(
-            "SMTP accepted: " + accepted + " / " + total
-        );
-    }
-
-    else if (data.type === "failed") {
-
-        accepted = data.accepted;
-        failed = data.failed;
-
-        updateStats();
-
-        addResult(
-            data.email,
-            "failed",
-            data.error || "SMTP send failed."
-        );
-
-        statusPill.textContent = "Sending";
-
-        showMessage(
-            "SMTP accepted: " + accepted +
-            " | Failed: " + failed,
-            "error"
-        );
-    }
-
-    else if (data.type === "suppressed") {
-
-        suppressed = data.suppressed || suppressed;
-
-        updateStats();
-
-        addResult(
-            data.email,
-            "pending",
-            "This address is on the suppression list and was not sent."
-        );
-    }
-
-    else if (data.type === "stopped") {
-
-        statusPill.textContent = "Stopped";
-
-        showMessage(
-            data.reason || "Sending stopped.",
-            "error"
-        );
-    }
-
-    else if (data.type === "fatal") {
-
-        accepted = data.accepted || accepted;
-        failed = data.failed || failed;
-
-        updateStats();
-
-        statusPill.textContent = "Error";
-
-        showMessage(
-            data.error || "Server error.",
-            "error"
-        );
-    }
-
-    else if (data.type === "complete") {
-
-        accepted = data.accepted || 0;
-        failed = data.failed || 0;
-        suppressed = data.suppressed || 0;
-
-        updateStats();
-
-        statusPill.textContent =
-            data.stopped ? "Stopped" : "Completed";
-
-        showMessage(
-            "Completed. SMTP accepted: " + accepted +
-            " | Failed: " + failed +
-            ". Inbox placement is not confirmed.",
-            failed ? "error" : "success"
-        );
-    }
-}
-
-
-async function readError(response) {
-
-    const raw = await response.text();
-
-    try {
-        const parsed = JSON.parse(raw);
-
-        return parsed.error || parsed.message || raw;
-
-    } catch (_) {
-
-        return raw.slice(0, 300) ||
-            ("Server returned HTTP " + response.status);
-    }
-}
-
-
-// RECIPIENT COUNT
-
-recipientsBox.addEventListener(
-    "input",
-    updateRecipientCount
-);
-
-
-// PASSWORD SHOW/HIDE
-
-document
-    .getElementById("togglePassword")
-    .addEventListener("click", () => {
-
-        const password =
-            document.getElementById("app_password");
-
-        password.type =
-            password.type === "password"
-                ? "text"
-                : "password";
-    });
-
-
-// STOP UI UPDATES
-
-stopBtn.addEventListener("click", () => {
-
-    stopUiUpdates = true;
-
-    stopBtn.disabled = true;
-
-    showMessage(
-        "UI updates stopped. The server may continue processing the current request."
-    );
-});
-
-
-// CLEAR ALL
-
-clearBtn.addEventListener("click", () => {
-
-    if (sending) {
-        return;
-    }
-
-    form.reset();
-
-    recipientsBox.value = "";
-
-    accepted = 0;
-    failed = 0;
-    suppressed = 0;
-    total = 0;
-
-    updateRecipientCount();
-    updateStats();
-
-    resultBox.textContent =
-        "Individual recipient results will appear here.";
-
-    statusPill.textContent = "Ready";
-
-    showMessage("Ready to send.");
-});
-
-
-// SEND EMAILS
-
-form.addEventListener("submit", async event => {
-
-    event.preventDefault();
-
-    if (sending || !form.reportValidity()) {
-        return;
-    }
-
-    const addresses = updateRecipientCount();
-
-    const allAddresses = parseAddresses(
-        recipientsBox.value
-    );
-
-    const invalid = allAddresses.filter(
-        address => !validAddress(address)
-    );
+function renderRecipients(addresses) {
+    recipientList.replaceChildren();
 
     if (!addresses.length) {
-
-        showMessage(
-            "Please enter valid recipient addresses.",
-            "error"
-        );
-
+        const row = document.createElement("div");
+        row.className = "recipient-row";
+        row.textContent = "No recipients yet";
+        recipientList.appendChild(row);
         return;
     }
 
-    if (invalid.length) {
+    addresses.forEach(address => {
+        const row = document.createElement("div");
+        row.className = "recipient-row";
 
-        showMessage(
-            "Invalid addresses: " +
-            invalid.slice(0, 5).join(", "),
-            "error"
-        );
+        const email = document.createElement("span");
+        email.className = "recipient-email";
+        email.textContent = address;
 
-        return;
+        const state = document.createElement("span");
+        state.className = "recipient-status";
+        state.textContent = "Waiting";
+
+        row.append(email, state);
+        recipientList.appendChild(row);
+    });
+}
+
+function updateRecipient(address, status) {
+    const rows = recipientList.querySelectorAll(".recipient-row");
+
+    for (const row of rows) {
+        const email = row.querySelector(".recipient-email");
+
+        if (email && email.textContent === address) {
+            const state = row.querySelector(".recipient-status");
+
+            if (state) {
+                state.textContent = status;
+
+                state.className = "recipient-status";
+
+                if (status === "Accepted by Gmail") {
+                    state.classList.add("sent");
+                } else if (status === "Failed") {
+                    state.classList.add("failed");
+                }
+            }
+            return;
+        }
     }
+}
 
-    if (addresses.length > {{ max_recipients }}) {
+function setSending(active) {
+    sending = active;
+    sendButton.disabled = active;
+    sendButton.textContent = active ? "Sending..." : "Send All";
+}
 
-        showMessage(
-            "Maximum {{ max_recipients }} recipients per batch.",
-            "error"
-        );
-
-        return;
-    }
-
-    // Start immediately. No confirmation popup.
-
-    sending = true;
-    stopUiUpdates = false;
-
-    accepted = 0;
-    failed = 0;
-    suppressed = 0;
-    total = addresses.length;
+function resetStats() {
+    stats = {
+        total: 0,
+        sent: 0,
+        failed: 0,
+        current: 0
+    };
 
     updateStats();
+}
 
-    sendBtn.disabled = true;
-    stopBtn.disabled = false;
+function handleEvent(data) {
+    switch (data.event) {
 
-    resultBox.textContent = "";
+        case "start":
+            stats.total = Number(data.total || 0);
+            updateStats();
 
-    statusPill.textContent = "Connecting";
+            setStatus(data.message || "Sending started...");
+            addLog(data.message || "Sending started.");
+            break;
 
-    showMessage("Connecting to Gmail SMTP...");
+        case "connected":
+            setStatus(data.message || "Connected to Gmail.");
+            addLog(data.message || "Gmail connected.", "log-good");
+            break;
+
+        case "progress": {
+            stats.current = Number(data.current || stats.current);
+
+            stats.sent = Number(data.sent ?? stats.sent);
+            stats.failed = Number(data.failed ?? stats.failed);
+
+            updateStats();
+
+            if (data.status === "accepted_by_gmail") {
+                updateRecipient(data.recipient, "Accepted by Gmail");
+
+                addLog(
+                    "Gmail accepted: " + data.recipient,
+                    "log-good"
+                );
+
+            } else {
+                updateRecipient(data.recipient, "Failed");
+
+                addLog(
+                    "Failed: " + data.recipient +
+                    (data.error ? " — " + data.error : ""),
+                    "log-bad"
+                );
+            }
+
+            break;
+        }
+
+        case "error":
+            setStatus(data.message || "Sending error.", "error");
+            addLog(data.message || "Sending error.", "log-bad");
+            break;
+
+        case "complete":
+            stats.total = Number(data.total ?? stats.total);
+            stats.sent = Number(data.sent ?? stats.sent);
+            stats.failed = Number(data.failed ?? stats.failed);
+
+            updateStats();
+
+            setStatus(
+                data.message || "Sending process finished.",
+                "success"
+            );
+
+            addLog(
+                "Finished. Accepted: " + stats.sent +
+                ", Failed: " + stats.failed,
+                "log-good"
+            );
+            break;
+
+        default:
+            addLog("Server event: " + data.event);
+    }
+}
+
+async function readNDJSON(response) {
+    if (!response.body) {
+        throw new Error("Streaming response is not supported by this browser.");
+    }
+
+    const reader = response.body.getReader();
+    currentReader = reader;
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    while (true) {
+        const result = await reader.read();
+
+        if (stopReadingUpdates) {
+            try {
+                await reader.cancel();
+            } catch (_) {}
+            break;
+        }
+
+        if (result.done) break;
+
+        buffer += decoder.decode(result.value, {stream: true});
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+            if (!line.trim()) continue;
+
+            try {
+                const data = JSON.parse(line);
+                handleEvent(data);
+            } catch (_) {
+                addLog("Could not read a server progress update.", "log-warn");
+            }
+        }
+    }
+
+    buffer += decoder.decode();
+
+    if (buffer.trim()) {
+        try {
+            handleEvent(JSON.parse(buffer));
+        } catch (_) {}
+    }
+}
+
+form.addEventListener("submit", async function(event) {
+    event.preventDefault();
+
+    if (sending) return;
+
+    const addresses = getRecipientAddresses();
+
+    if (!addresses.length) {
+        setStatus("Please enter recipient email addresses.", "error");
+        recipientsInput.focus();
+        return;
+    }
+
+    if (addresses.length > 25) {
+        setStatus("Maximum 25 recipient entries are allowed.", "error");
+        return;
+    }
+
+    if (!document.getElementById("consent").checked) {
+        setStatus("Please confirm recipient consent.", "error");
+        return;
+    }
+
+    renderRecipients(addresses);
+    resetStats();
+
+    stats.total = addresses.length;
+    updateStats();
+
+    stopReadingUpdates = false;
+    setSending(true);
+
+    setStatus("Starting email sending...");
+    addLog("Send request started.");
+
+    const formData = new FormData(form);
+    formData.set("recipients", recipientsInput.value);
 
     try {
-
-        const formData = new FormData(form);
-
-        formData.set(
-            "recipients",
-            addresses.join("\n")
-        );
-
         const response = await fetch("/send", {
             method: "POST",
             body: formData,
@@ -1153,120 +838,62 @@ form.addEventListener("submit", async event => {
             cache: "no-store"
         });
 
+        if (response.redirected) {
+            window.location.href = response.url;
+            return;
+        }
+
         if (!response.ok) {
+            let message = "Server returned HTTP " + response.status;
 
-            const detail = await readError(response);
+            try {
+                const errorData = await response.json();
+                message = errorData.error || message;
+            } catch (_) {}
 
-            throw new Error(
-                "HTTP " + response.status + ": " + detail
-            );
+            throw new Error(message);
         }
 
-        if (!response.body) {
-
-            throw new Error(
-                "Streaming is not supported by this response."
-            );
-        }
-
-        const reader = response.body.getReader();
-
-        const decoder = new TextDecoder();
-
-        let buffer = "";
-        let completed = false;
-
-        while (true) {
-
-            const { value, done } = await reader.read();
-
-            if (done) {
-                break;
-            }
-
-            buffer += decoder.decode(
-                value,
-                { stream: true }
-            );
-
-            const lines = buffer.split("\n");
-
-            buffer = lines.pop() || "";
-
-            for (const line of lines) {
-
-                if (!line.trim()) {
-                    continue;
-                }
-
-                const data = JSON.parse(line);
-
-                handleEvent(data);
-
-                if (data.type === "complete") {
-                    completed = true;
-                }
-            }
-        }
-
-        buffer += decoder.decode();
-
-        if (buffer.trim()) {
-
-            const data = JSON.parse(buffer);
-
-            handleEvent(data);
-
-            if (data.type === "complete") {
-                completed = true;
-            }
-        }
-
-        if (!completed && !stopUiUpdates) {
-
-            statusPill.textContent = "Unconfirmed";
-
-            showMessage(
-                "Connection ended before final confirmation. Check Gmail Sent before retrying.",
-                "error"
-            );
-        }
+        await readNDJSON(response);
 
     } catch (error) {
-
-        if (!stopUiUpdates) {
-
-            statusPill.textContent = "Error";
-
-            showMessage(
-                error.message || "Server request failed.",
-                "error"
-            );
-
-            addResult(
-                "Batch",
-                "failed",
-                error.message
-            );
-        }
+        setStatus(error.message || "Unable to connect to server.", "error");
+        addLog(error.message || "Network error.", "log-bad");
 
     } finally {
-
-        sending = false;
-
-        sendBtn.disabled = false;
-
-        stopBtn.disabled = true;
+        currentReader = null;
+        stopReadingUpdates = false;
+        setSending(false);
     }
-
 });
 
+clearButton.addEventListener("click", function() {
+    if (sending) {
+        setStatus("Wait until the current sending process finishes.", "error");
+        return;
+    }
 
-// INITIALIZE
+    form.reset();
+    recipientsInput.value = "";
+    renderRecipients([]);
+    resetStats();
 
-updateRecipientCount();
+    progressFill.style.width = "0%";
+    progressText.textContent = "0% completed";
+    progressNumbers.textContent = "0 / 0";
+
+    setStatus("All form fields cleared.");
+    addLog("Form cleared.");
+});
+
+clearLogButton.addEventListener("click", function() {
+    activityLog.replaceChildren();
+    addLog("Activity log cleared.");
+});
+
+// Initial dashboard state
+renderRecipients([]);
 updateStats();
-
 </script>
 
 </body>
