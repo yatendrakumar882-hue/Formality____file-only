@@ -46,7 +46,7 @@ SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465
 SMTP_TIMEOUT = 25
 
-MAX_RECIPIENTS = 1
+MAX_RECIPIENTS = 25
 SEND_DELAY_SECONDS = max(
     3.0,
     min(float(os.getenv("SEND_DELAY_SECONDS", "3.0")), 30.0)
@@ -61,6 +61,14 @@ EMAIL_RE = re.compile(
 SUPPRESSED_EMAILS = {
     item.strip().lower()
     for item in os.getenv("SUPPRESSED_EMAILS", "").split(",")
+    if item.strip()
+}
+
+# Required recipient allowlist: populate only with addresses that explicitly
+# subscribed/consented to receive this sender's messages.
+CONSENTED_RECIPIENTS = {
+    item.strip().lower()
+    for item in os.getenv("CONSENTED_RECIPIENTS", "").split(",")
     if item.strip()
 }
 
@@ -134,6 +142,23 @@ def parse_recipients(raw):
 
     if not recipients:
         raise ValueError("No valid recipients found.")
+
+    if not CONSENTED_RECIPIENTS:
+        raise ValueError(
+            "Set CONSENTED_RECIPIENTS in Vercel with only recipients "
+            "who explicitly opted in to receive these emails."
+        )
+
+    not_consented = [
+        address for address in recipients
+        if address.lower() not in CONSENTED_RECIPIENTS
+    ]
+    if not_consented:
+        raise ValueError(
+            "Recipient(s) are not in the verified opt-in list: "
+            + ", ".join(not_consented[:3])
+            + ". Add only after you have documented their consent."
+        )
 
     if len(recipients) > MAX_RECIPIENTS:
         raise ValueError(
@@ -896,7 +921,7 @@ button:disabled{
         ></textarea>
 
         <div class="hint">
-            One email address per line. Maximum 1 recipient.
+            One email address per line. Maximum 25 recipients.
         </div>
     </div>
 
@@ -1278,7 +1303,7 @@ form.addEventListener("submit", async function(event) {
     }
 
     if (addresses.length > 25) {
-        setStatus("Maximum 1 recipient are allowed.", "error");
+        setStatus("Maximum 25 recipients are allowed.", "error");
         return;
     }
 
