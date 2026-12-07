@@ -38,8 +38,8 @@ app.secret_key = os.environ.get(
 )
 
 
-BATCH_SIZE = 4
-MAX_BATCHES = 6
+BATCH_SIZE = 8
+MAX_BATCHES = 10
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
 
