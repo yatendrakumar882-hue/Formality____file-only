@@ -8,13 +8,14 @@ import ssl
 import re
 import os
 import json
-import urllib.request
-import urllib.parse
 import secrets
 import random
+import time
+import html as html_lib
 
 from email.mime.text import MIMEText
-from email.utils import formataddr
+from email.mime.multipart import MIMEMultipart
+from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
 
@@ -28,19 +29,18 @@ app = Flask(
     static_url_path="/static"
 )
 
+application = app
+
 
 app.secret_key = os.environ.get(
     "SESSION_SECRET",
-    ""
+    "change-this-session-secret-in-env"
 )
 
 
-MAX_RECIPIENTS = 25
-
-TURNSTILE_SECRET_KEY = os.environ.get(
-    "TURNSTILE_SECRET_KEY",
-    ""
-)
+BATCH_SIZE = 4
+MAX_BATCHES = 6
+MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
 
 EMAIL_RE = re.compile(
@@ -93,71 +93,45 @@ def expand_spintax(text):
     )
 
 
-# =========================================================
-# TURNSTILE
-# =========================================================
+def chunk_recipients(recipients, size=BATCH_SIZE):
+    return [
+        recipients[i:i + size]
+        for i in range(0, len(recipients), size)
+    ]
 
-def verify_turnstile(token, remote_ip=None):
 
-    if not TURNSTILE_SECRET_KEY:
-        return (
-            False,
-            "TURNSTILE_SECRET_KEY is not configured."
-        )
+def html_to_plain_text(html_content):
+    text = re.sub(r"<\s*br\s*/?>", "\n", html_content, flags=re.I)
+    text = re.sub(r"</\s*(p|div|li|h[1-6]|tr)\s*>", "\n", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = html_lib.unescape(text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip() or "Please view this message in an HTML-enabled email client."
 
-    if not token:
-        return (
-            False,
-            "Cloudflare verification is required."
-        )
 
-    payload = {
-        "secret": TURNSTILE_SECRET_KEY,
-        "response": token
-    }
+def build_inbox_friendly_message(sender_name, sender_gmail, recipient, subject, body, is_html):
+    clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
+    clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
+    domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
 
-    if remote_ip:
-        payload["remoteip"] = remote_ip
+    if is_html:
+        msg = MIMEMultipart("alternative")
+        plain_fallback = html_to_plain_text(body)
+        part_plain = MIMEText(plain_fallback, "plain", "utf-8")
+        part_html = MIMEText(body, "html", "utf-8")
+        msg.attach(part_plain)
+        msg.attach(part_html)
+    else:
+        msg = MIMEText(body, "plain", "utf-8")
 
-    encoded = urllib.parse.urlencode(
-        payload
-    ).encode("utf-8")
-
-    req = urllib.request.Request(
-        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-        data=encoded,
-        headers={
-            "Content-Type":
-            "application/x-www-form-urlencoded"
-        },
-        method="POST"
-    )
-
-    try:
-
-        with urllib.request.urlopen(
-            req,
-            timeout=10
-        ) as response:
-
-            result = json.loads(
-                response.read().decode("utf-8")
-            )
-
-        if result.get("success") is True:
-            return True, None
-
-        return (
-            False,
-            "Cloudflare verification failed."
-        )
-
-    except Exception:
-
-        return (
-            False,
-            "Unable to verify Cloudflare."
-        )
+    msg["Subject"] = clean_subject
+    msg["From"] = formataddr((clean_sender_name, sender_gmail))
+    msg["To"] = recipient
+    msg["Reply-To"] = formataddr((clean_sender_name, sender_gmail))
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid(domain=domain_part)
+    msg["Auto-Submitted"] = "no"
+    return msg
 
 
 # =========================================================
@@ -246,16 +220,12 @@ def home():
         )
 
     return render_template(
-        "index.html",
-        turnstile_site_key=os.environ.get(
-            "TURNSTILE_SITE_KEY",
-            ""
-        )
+        "index.html"
     )
 
 
 # =========================================================
-# SEND BATCH
+# SEND BATCH (1 BATCH = 4 EMAILS, MAX 6 BATCHES = 24)
 # =========================================================
 
 @app.route(
@@ -290,7 +260,7 @@ def send_batch():
             "gmail",
             ""
         )
-    ).strip()
+    ).strip().lower()
 
 
     app_password = str(
@@ -298,7 +268,7 @@ def send_batch():
             "app_password",
             ""
         )
-    ).strip()
+    ).replace(" ", "").strip()
 
 
     subject = str(
@@ -329,14 +299,6 @@ def send_batch():
         "recipients",
         []
     )
-
-
-    turnstile_token = str(
-        data.get(
-            "turnstile_token",
-            ""
-        )
-    ).strip()
 
 
     if not sender_name:
@@ -424,29 +386,14 @@ def send_batch():
         }), 400
 
 
-    verified, verify_error = verify_turnstile(
-        turnstile_token,
-        request.headers.get(
-            "X-Forwarded-For",
-            request.remote_addr
-        )
-    )
-
-
-    if not verified:
-
-        return jsonify({
-            "success": False,
-            "message": verify_error
-        }), 403
+    batches = chunk_recipients(clean_recipients, BATCH_SIZE)
 
 
     @stream_with_context
     def generate():
 
-        total = len(
-            clean_recipients
-        )
+        total = len(clean_recipients)
+        total_batches = len(batches)
 
         sent_count = 0
         failed_count = 0
@@ -457,6 +404,8 @@ def send_batch():
             json.dumps({
                 "type": "start",
                 "total": total,
+                "batch_size": BATCH_SIZE,
+                "total_batches": total_batches,
                 "sent": 0,
                 "failed": 0,
                 "remaining": total
@@ -473,102 +422,93 @@ def send_batch():
                 "smtp.gmail.com",
                 465,
                 context=context,
-                timeout=15
+                timeout=20
             ) as server:
-
 
                 server.login(
                     gmail,
                     app_password
                 )
 
+                for batch_index, batch_list in enumerate(batches, start=1):
 
-                for recipient in clean_recipients:
+                    yield (
+                        json.dumps({
+                            "type": "batch_start",
+                            "batch": batch_index,
+                            "total_batches": total_batches,
+                            "batch_size": len(batch_list),
+                            "total": total,
+                            "sent": sent_count,
+                            "failed": failed_count,
+                            "remaining": remaining
+                        }) + "\n"
+                    )
 
-                    try:
+                    for idx_in_batch, recipient in enumerate(batch_list):
 
-                        # Spintax permanently ON
-                        final_subject = expand_spintax(
-                            subject
-                        )
+                        try:
 
-                        final_body = expand_spintax(
-                            body
-                        )
+                            final_subject = expand_spintax(subject)
+                            final_body = expand_spintax(body)
 
-
-                        content_type = (
-                            "html"
-                            if is_html
-                            else "plain"
-                        )
-
-
-                        message = MIMEText(
-                            final_body,
-                            content_type,
-                            "utf-8"
-                        )
-
-
-                        message["Subject"] = (
-                            final_subject
-                        )
-
-
-                        message["From"] = formataddr(
-                            (
-                                sender_name,
-                                gmail
+                            message = build_inbox_friendly_message(
+                                sender_name=sender_name,
+                                sender_gmail=gmail,
+                                recipient=recipient,
+                                subject=final_subject,
+                                body=final_body,
+                                is_html=is_html
                             )
-                        )
 
+                            server.sendmail(
+                                gmail,
+                                [recipient],
+                                message.as_string()
+                            )
 
-                        message["To"] = recipient
+                            sent_count += 1
+                            remaining -= 1
 
+                            yield (
+                                json.dumps({
+                                    "type": "progress",
+                                    "batch": batch_index,
+                                    "total_batches": total_batches,
+                                    "email": recipient,
+                                    "result": "sent",
+                                    "total": total,
+                                    "sent": sent_count,
+                                    "failed": failed_count,
+                                    "remaining": remaining
+                                }) + "\n"
+                            )
 
-                        server.sendmail(
-                            gmail,
-                            [recipient],
-                            message.as_string()
-                        )
+                        except Exception as exc:
 
+                            failed_count += 1
+                            remaining -= 1
 
-                        sent_count += 1
-                        remaining -= 1
+                            yield (
+                                json.dumps({
+                                    "type": "progress",
+                                    "batch": batch_index,
+                                    "total_batches": total_batches,
+                                    "email": recipient,
+                                    "result": "failed",
+                                    "error": str(exc),
+                                    "total": total,
+                                    "sent": sent_count,
+                                    "failed": failed_count,
+                                    "remaining": remaining
+                                }) + "\n"
+                            )
 
+                        if idx_in_batch < len(batch_list) - 1:
+                            time.sleep(random.uniform(0.8, 1.8))
 
-                        yield (
-                            json.dumps({
-                                "type": "progress",
-                                "email": recipient,
-                                "result": "sent",
-                                "total": total,
-                                "sent": sent_count,
-                                "failed": failed_count,
-                                "remaining": remaining
-                            }) + "\n"
-                        )
-
-
-                    except Exception as exc:
-
-                        failed_count += 1
-                        remaining -= 1
-
-
-                        yield (
-                            json.dumps({
-                                "type": "progress",
-                                "email": recipient,
-                                "result": "failed",
-                                "error": str(exc),
-                                "total": total,
-                                "sent": sent_count,
-                                "failed": failed_count,
-                                "remaining": remaining
-                            }) + "\n"
-                        )
+                    if batch_index < total_batches:
+                        time.sleep(random.uniform(2.5, 4.5))
 
 
         except smtplib.SMTPAuthenticationError:
@@ -661,6 +601,9 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
+        "batch_size": BATCH_SIZE,
+        "max_batches": MAX_BATCHES,
+        "max_recipients": MAX_RECIPIENTS,
         "spintax": "always_on"
     })
 
