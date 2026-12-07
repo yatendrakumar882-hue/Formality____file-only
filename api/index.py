@@ -11,7 +11,7 @@ from html import escape as html_escape
 
 from datetime import datetime, timezone
 from email.message import EmailMessage
-from email.utils import formataddr, make_msgid, parseaddr
+from email.utils import formataddr, parseaddr
 
 from flask import (
     Flask, request, session, redirect,
@@ -46,7 +46,7 @@ SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465
 SMTP_TIMEOUT = 25
 
-MAX_RECIPIENTS = 25
+MAX_RECIPIENTS = 1
 SEND_DELAY_SECONDS = max(
     3.0,
     min(float(os.getenv("SEND_DELAY_SECONDS", "3.0")), 30.0)
@@ -144,15 +144,13 @@ def parse_recipients(raw):
 
 
 def personalize(body, recipient):
-    local = recipient.split("@", 1)[0]
-    clean_name = re.sub(r"[._+-]+", " ", local).strip()
-    first_name = (clean_name.split() or ["there"])[0].capitalize()
-
+    # Do not infer a recipient's real name from their email address.
+    # Use a neutral greeting unless the sender manually writes a verified name.
     replacements = {
         "{{hi}}": "Hi",
         "{{hello}}": "Hello",
         "{{thanks}}": "Thank you",
-        "{{name}}": first_name,
+        "{{name}}": "there",
         "{{email}}": recipient,
         "{{ref_code}}": ""
     }
@@ -257,7 +255,6 @@ def build_message(sender_name, sender_email, recipient, subject, body, body_html
     message["Reply-To"] = sender_email
     message["Subject"] = subject
     message["Date"] = datetime.now(timezone.utc)
-    message["Message-ID"] = make_msgid()
 
     plain = personalize(body, recipient)
     message.set_content(plain)
@@ -899,7 +896,7 @@ button:disabled{
         ></textarea>
 
         <div class="hint">
-            One email address per line. Maximum 25 recipients.
+            One email address per line. Maximum 1 recipient.
         </div>
     </div>
 
@@ -1281,7 +1278,7 @@ form.addEventListener("submit", async function(event) {
     }
 
     if (addresses.length > 25) {
-        setStatus("Maximum 25 recipients are allowed.", "error");
+        setStatus("Maximum 1 recipient are allowed.", "error");
         return;
     }
 
