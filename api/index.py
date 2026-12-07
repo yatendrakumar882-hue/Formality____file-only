@@ -82,7 +82,7 @@ def verify_turnstile(token, remote_ip=None):
         return False, "TURNSTILE_SECRET_KEY is not configured in Vercel."
 
     if not token:
-        return False, "Cloudflare verification token is missing."
+        return False, "Verification token is missing."
 
     payload = {
         "secret": TURNSTILE_SECRET_KEY,
@@ -106,13 +106,13 @@ def verify_turnstile(token, remote_ip=None):
             result = json.loads(resp.read().decode("utf-8"))
         if result.get("success") is True:
             return True, None
-        return False, "Cloudflare verification failed. Please retry."
+        return False, "Verification failed. Please retry."
     except Exception:
-        return False, "Unable to verify Cloudflare token."
+        return False, "Unable to verify token."
 
 
 # =========================================================
-# SPINTAX & PERSONALIZATION
+# SPINTAX, PERSONALIZATION & CLEAN TEXT
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
@@ -139,10 +139,17 @@ def expand_spintax(text):
 
 def personalize_text(text, recipient_email):
     local_part = recipient_email.split("@", 1)[0]
-    friendly_name = re.sub(r"[._\-+0-9]+", " ", local_part).strip().title() or "There"
+    friendly_name = re.sub(r"[._\-+0-9]+", " ", local_part).strip().title() or "there"
     text = text.replace("{email}", recipient_email)
     text = text.replace("{name}", friendly_name)
     return text
+
+
+def normalize_plain_text(text):
+    cleaned = text.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = re.sub(r"[ \t]+", " ", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
 
 
 def html_to_plain_text(html_content):
@@ -152,9 +159,7 @@ def html_to_plain_text(html_content):
     text = re.sub(r"</\s*(p|div|li|h[1-6]|tr)\s*>", "\n", text, flags=re.I)
     text = re.sub(r"<[^>]+>", "", text)
     text = html_lib.unescape(text)
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip() or "Hello,\n\nPlease view this message."
+    return normalize_plain_text(text) or "Hello,\n\nPlease view this message."
 
 
 def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_html):
@@ -166,11 +171,12 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_
         msg = MIMEMultipart("alternative")
         plain_fallback = html_to_plain_text(body)
         part_plain = MIMEText(plain_fallback, "plain", "utf-8")
-        part_html = MIMEText(body, "html", "utf-8")
+        part_html = MIMEText(body.strip(), "html", "utf-8")
         msg.attach(part_plain)
         msg.attach(part_html)
     else:
-        msg = MIMEText(body, "plain", "utf-8")
+        plain_body = normalize_plain_text(body)
+        msg = MIMEText(plain_body, "plain", "utf-8")
 
     msg["Subject"] = clean_subject
     msg["From"] = formataddr((clean_sender_name, sender_gmail))
@@ -180,7 +186,6 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
     msg["Content-Language"] = "en-US"
-    msg["Auto-Submitted"] = "no"
     return msg
 
 
@@ -212,7 +217,7 @@ def send_with_retry(server, gmail, app_password, recipient, message, max_retries
         except (smtplib.SMTPServerDisconnected, smtplib.SMTPException, OSError) as exc:
             last_err = exc
             if attempt < max_retries:
-                time.sleep(0.5)
+                time.sleep(0.45)
                 try:
                     try:
                         server.quit()
@@ -333,7 +338,6 @@ def send_batch():
     if not clean_recipients:
         return jsonify({"success": False, "message": "No valid recipients found."}), 400
 
-    # Verify Turnstile on first batch request (or when token is supplied)
     if not skip_turnstile or turnstile_token:
         remote_ip = request.headers.get("X-Forwarded-For", request.remote_addr)
         verified, verify_error = verify_turnstile(turnstile_token, remote_ip)
@@ -414,9 +418,8 @@ def send_batch():
                         }) + "\n"
                     )
 
-                # Fast pacing between emails in the same batch
                 if idx < total - 1:
-                    time.sleep(random.uniform(0.20, 0.45))
+                    time.sleep(random.uniform(0.20, 0.40))
 
         except smtplib.SMTPAuthenticationError:
             yield (
