@@ -231,6 +231,8 @@ def build_message(sender_name, sender_email, recipient, subject, body, body_html
 
     message["From"] = formataddr((sender_name, sender_email))
     message["To"] = recipient
+    # Replies return to the authenticated sender account.
+    message["Reply-To"] = sender_email
     message["Subject"] = subject
     message["Date"] = datetime.now(timezone.utc)
     message["Message-ID"] = make_msgid()
@@ -805,13 +807,6 @@ button:disabled{
                         <option value="#7c3aed">Purple</option><option value="#d97706">Orange</option>
                     </select>
                 </label>
-                <label style="margin:0;font-size:12px">Language
-                    <select id="contentLanguage" name="content_language" aria-label="Writing language">
-                        <option value="en">English</option><option value="hi">Hindi</option>
-                        <option value="es">Spanish</option><option value="fr">French</option>
-                        <option value="de">German</option><option value="ar">Arabic</option>
-                    </select>
-                </label>
             </div>
             <div id="richEditor" class="rich-editor" contenteditable="true"
                  role="textbox" aria-multiline="true" lang="en"
@@ -820,7 +815,7 @@ button:disabled{
             <textarea id="body" name="body" hidden></textarea>
             <input type="hidden" id="body_html" name="body_html">
 
-            <div class="editor-note">Bold and color formatting is included in the HTML email. Language selection sets the writing language label; it does not automatically translate your text.</div>
+            <div class="editor-note">Bold and text color formatting are included in the HTML email. A plain-text alternative is also included for email clients that do not display HTML.</div>
 
             <div class="hint">
                 Personalization:
@@ -1229,7 +1224,6 @@ async function readStream(response) {
 const editor = document.getElementById("richEditor");
 const bodyField = document.getElementById("body");
 const htmlField = document.getElementById("body_html");
-const languageSelect = document.getElementById("contentLanguage");
 
 document.getElementById("boldBtn").addEventListener("click", () => {
     editor.focus();
@@ -1239,12 +1233,6 @@ document.getElementById("boldBtn").addEventListener("click", () => {
 document.getElementById("textColor").addEventListener("change", event => {
     editor.focus();
     document.execCommand("foreColor", false, event.target.value);
-});
-
-languageSelect.addEventListener("change", () => {
-    editor.lang = languageSelect.value;
-    editor.dataset.writingLanguage = languageSelect.value;
-    editor.focus();
 });
 
 function syncEditorFields() {
