@@ -58,58 +58,57 @@ def valid_email(value):
 
 
 def authenticated():
-    return session.get(
-        "authenticated"
-    ) is True
+    return session.get("authenticated") is True
 
 
 # =========================================================
-# SPINTAX - ALWAYS ON
+# SPINTAX & PERSONALIZATION
 # =========================================================
 
-SPINTAX_RE = re.compile(
-    r"\{([^{}]+)\}"
-)
+SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
 
 
 def expand_spintax(text):
-
     def replace_match(match):
-
-        options = [
-            option.strip()
-            for option in match.group(1).split("|")
-            if option.strip()
-        ]
-
+        raw = match.group(1)
+        if "|" not in raw:
+            return match.group(0)
+        options = [opt.strip() for opt in raw.split("|") if opt.strip()]
         if len(options) < 2:
             return match.group(0)
-
         return random.choice(options)
 
-    return SPINTAX_RE.sub(
-        replace_match,
-        text
-    )
+    # Support up to 2 nested levels of spintax safely
+    result = text
+    for _ in range(2):
+        updated = SPINTAX_RE.sub(replace_match, result)
+        if updated == result:
+            break
+        result = updated
+    return result
 
 
-def chunk_recipients(recipients, size=BATCH_SIZE):
-    return [
-        recipients[i:i + size]
-        for i in range(0, len(recipients), size)
-    ]
+def personalize_text(text, recipient_email):
+    local_part = recipient_email.split("@", 1)[0]
+    friendly_name = re.sub(r"[._\-+0-9]+", " ", local_part).strip().title() or "There"
+    text = text.replace("{email}", recipient_email)
+    text = text.replace("{name}", friendly_name)
+    return text
 
 
 def html_to_plain_text(html_content):
-    text = re.sub(r"<\s*br\s*/?>", "\n", html_content, flags=re.I)
+    text = re.sub(r"<\s*style[^>]*>.*?<\s*/\s*style\s*>", "", html_content, flags=re.I | re.S)
+    text = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", text, flags=re.I | re.S)
+    text = re.sub(r"<\s*br\s*/?>", "\n", text, flags=re.I)
     text = re.sub(r"</\s*(p|div|li|h[1-6]|tr)\s*>", "\n", text, flags=re.I)
     text = re.sub(r"<[^>]+>", "", text)
     text = html_lib.unescape(text)
+    text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip() or "Hello,\n\nPlease view this message."
 
 
-def build_clean_message(sender_name, sender_gmail, recipient, subject, body, is_html):
+def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_html):
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
@@ -130,6 +129,8 @@ def build_clean_message(sender_name, sender_gmail, recipient, subject, body, is_
     msg["Reply-To"] = formataddr((clean_sender_name, sender_gmail))
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
+    msg["MIME-Version"] = "1.0"
+    msg["Content-Language"] = "en-US"
     msg["Auto-Submitted"] = "no"
     return msg
 
@@ -140,8 +141,9 @@ def connect_gmail_smtp(gmail, app_password):
         "smtp.gmail.com",
         465,
         context=context,
-        timeout=25
+        timeout=20
     )
+    server.ehlo()
     server.login(gmail, app_password)
     return server
 
@@ -157,11 +159,11 @@ def send_with_retry(server, gmail, app_password, recipient, message, max_retries
             )
             return True, server, None
         except smtplib.SMTPAuthenticationError as exc:
-            return False, server, f"Authentication error: {exc}"
+            return False, server, f"Gmail authentication failed: {exc}"
         except (smtplib.SMTPServerDisconnected, smtplib.SMTPException, OSError) as exc:
             last_err = exc
             if attempt < max_retries:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(1.0 * (attempt + 1))
                 try:
                     try:
                         server.quit()
@@ -183,58 +185,26 @@ def send_with_retry(server, gmail, app_password, recipient, message, max_retries
 # LOGIN
 # =========================================================
 
-@app.route(
-    "/login",
-    methods=["GET", "POST"]
-)
+@app.route("/login", methods=["GET", "POST"])
 def login():
-
     if authenticated():
-        return redirect(
-            url_for("home")
-        )
+        return redirect(url_for("home"))
 
     error = None
 
     if request.method == "POST":
-
-        password = str(
-            request.form.get(
-                "password",
-                ""
-            )
-        )
-
-        configured_password = os.environ.get(
-            "LOGIN_PASSWORD",
-            ""
-        )
+        password = str(request.form.get("password", ""))
+        configured_password = os.environ.get("LOGIN_PASSWORD", "")
 
         if not configured_password:
-
-            error = (
-                "LOGIN_PASSWORD is not configured."
-            )
-
-        elif secrets.compare_digest(
-            password,
-            configured_password
-        ):
-
+            error = "LOGIN_PASSWORD is not configured."
+        elif secrets.compare_digest(password, configured_password):
             session["authenticated"] = True
-
-            return redirect(
-                url_for("home")
-            )
-
+            return redirect(url_for("home"))
         else:
-
             error = "Incorrect password."
 
-    return render_template(
-        "login.html",
-        error=error
-    )
+    return render_template("login.html", error=error)
 
 
 # =========================================================
@@ -243,12 +213,8 @@ def login():
 
 @app.route("/logout")
 def logout():
-
     session.clear()
-
-    return redirect(
-        url_for("login")
-    )
+    return redirect(url_for("login"))
 
 
 # =========================================================
@@ -257,299 +223,145 @@ def logout():
 
 @app.route("/")
 def home():
-
     if not authenticated():
-
-        return redirect(
-            url_for("login")
-        )
-
-    return render_template(
-        "index.html"
-    )
+        return redirect(url_for("login"))
+    return render_template("index.html")
 
 
 # =========================================================
-# SEND BATCH (1 BATCH = 4 EMAILS, MAX 6 BATCHES = 24)
+# SEND SINGLE BATCH (UP TO 4 EMAILS PER REQUEST)
 # =========================================================
 
-@app.route(
-    "/send-batch",
-    methods=["POST"]
-)
+@app.route("/send-batch", methods=["POST"])
 def send_batch():
-
     if not authenticated():
-
         return jsonify({
             "success": False,
             "message": "Authentication required."
         }), 401
 
+    data = request.get_json(silent=True) or {}
 
-    data = request.get_json(
-        silent=True
-    ) or {}
-
-
-    sender_name = str(
-        data.get(
-            "sender_name",
-            ""
-        )
-    ).strip()
-
-
-    gmail = str(
-        data.get(
-            "gmail",
-            ""
-        )
-    ).strip().lower()
-
-
-    app_password = str(
-        data.get(
-            "app_password",
-            ""
-        )
-    ).replace(" ", "").strip()
-
-
-    subject = str(
-        data.get(
-            "subject",
-            ""
-        )
-    ).strip()
-
-
-    body = str(
-        data.get(
-            "body",
-            ""
-        )
-    )
-
-
-    is_html = bool(
-        data.get(
-            "is_html",
-            False
-        )
-    )
-
-
-    recipients = data.get(
-        "recipients",
-        []
-    )
-
+    sender_name = str(data.get("sender_name", "")).strip()
+    gmail = str(data.get("gmail", "")).strip().lower()
+    app_password = str(data.get("app_password", "")).replace(" ", "").strip()
+    subject = str(data.get("subject", "")).strip()
+    body = str(data.get("body", ""))
+    is_html = bool(data.get("is_html", False))
+    recipients = data.get("recipients", [])
 
     if not sender_name:
-
-        return jsonify({
-            "success": False,
-            "message": "Sender Name is required."
-        }), 400
-
+        return jsonify({"success": False, "message": "Sender Name is required."}), 400
 
     if not valid_email(gmail):
-
-        return jsonify({
-            "success": False,
-            "message": "Enter a valid Gmail address."
-        }), 400
-
+        return jsonify({"success": False, "message": "Enter a valid Gmail address."}), 400
 
     if not app_password:
-
-        return jsonify({
-            "success": False,
-            "message": "Google App Password is required."
-        }), 400
-
+        return jsonify({"success": False, "message": "Google App Password is required."}), 400
 
     if not subject:
-
-        return jsonify({
-            "success": False,
-            "message": "Email subject is required."
-        }), 400
-
+        return jsonify({"success": False, "message": "Email subject is required."}), 400
 
     if not body.strip():
+        return jsonify({"success": False, "message": "Message body is required."}), 400
 
-        return jsonify({
-            "success": False,
-            "message": "Message body is required."
-        }), 400
-
-
-    if not isinstance(
-        recipients,
-        list
-    ):
-
-        return jsonify({
-            "success": False,
-            "message": "Invalid recipient list."
-        }), 400
-
+    if not isinstance(recipients, list):
+        return jsonify({"success": False, "message": "Invalid recipient list."}), 400
 
     clean_recipients = []
-
-
     for item in recipients:
+        email = str(item).strip().lower()
+        if valid_email(email) and email not in clean_recipients:
+            clean_recipients.append(email)
 
-        email = str(
-            item
-        ).strip().lower()
-
-
-        if not valid_email(email):
-            continue
-
-
-        if email not in clean_recipients:
-
-            clean_recipients.append(
-                email
-            )
-
-
-    clean_recipients = clean_recipients[
-        :MAX_RECIPIENTS
-    ]
-
+    # Process max 4 emails per batch call to prevent serverless timeouts
+    clean_recipients = clean_recipients[:BATCH_SIZE]
 
     if not clean_recipients:
-
-        return jsonify({
-            "success": False,
-            "message": "No valid recipients found."
-        }), 400
-
-
-    batches = chunk_recipients(clean_recipients, BATCH_SIZE)
-
+        return jsonify({"success": False, "message": "No valid recipients found."}), 400
 
     @stream_with_context
     def generate():
-
         total = len(clean_recipients)
-        total_batches = len(batches)
-
         sent_count = 0
         failed_count = 0
         remaining = total
-
 
         yield (
             json.dumps({
                 "type": "start",
                 "total": total,
-                "batch_size": BATCH_SIZE,
-                "total_batches": total_batches,
                 "sent": 0,
                 "failed": 0,
                 "remaining": total
             }) + "\n"
         )
 
-
         server = None
 
         try:
             server = connect_gmail_smtp(gmail, app_password)
 
-            for batch_index, batch_list in enumerate(batches, start=1):
+            for idx, recipient in enumerate(clean_recipients):
+                final_subject = personalize_text(expand_spintax(subject), recipient)
+                final_body = personalize_text(expand_spintax(body), recipient)
 
-                yield (
-                    json.dumps({
-                        "type": "batch_start",
-                        "batch": batch_index,
-                        "total_batches": total_batches,
-                        "batch_size": len(batch_list),
-                        "total": total,
-                        "sent": sent_count,
-                        "failed": failed_count,
-                        "remaining": remaining
-                    }) + "\n"
+                message = build_inbox_message(
+                    sender_name=sender_name,
+                    sender_gmail=gmail,
+                    recipient=recipient,
+                    subject=final_subject,
+                    body=final_body,
+                    is_html=is_html
                 )
 
-                for idx_in_batch, recipient in enumerate(batch_list):
+                ok, server, err_msg = send_with_retry(
+                    server=server,
+                    gmail=gmail,
+                    app_password=app_password,
+                    recipient=recipient,
+                    message=message,
+                    max_retries=2
+                )
 
-                    final_subject = expand_spintax(subject)
-                    final_body = expand_spintax(body)
-
-                    message = build_clean_message(
-                        sender_name=sender_name,
-                        sender_gmail=gmail,
-                        recipient=recipient,
-                        subject=final_subject,
-                        body=final_body,
-                        is_html=is_html
+                if ok:
+                    sent_count += 1
+                    remaining -= 1
+                    yield (
+                        json.dumps({
+                            "type": "progress",
+                            "email": recipient,
+                            "result": "sent",
+                            "total": total,
+                            "sent": sent_count,
+                            "failed": failed_count,
+                            "remaining": remaining
+                        }) + "\n"
+                    )
+                else:
+                    failed_count += 1
+                    remaining -= 1
+                    yield (
+                        json.dumps({
+                            "type": "progress",
+                            "email": recipient,
+                            "result": "failed",
+                            "error": err_msg,
+                            "total": total,
+                            "sent": sent_count,
+                            "failed": failed_count,
+                            "remaining": remaining
+                        }) + "\n"
                     )
 
-                    ok, server, err_msg = send_with_retry(
-                        server=server,
-                        gmail=gmail,
-                        app_password=app_password,
-                        recipient=recipient,
-                        message=message,
-                        max_retries=2
-                    )
-
-                    if ok:
-                        sent_count += 1
-                        remaining -= 1
-
-                        yield (
-                            json.dumps({
-                                "type": "progress",
-                                "batch": batch_index,
-                                "total_batches": total_batches,
-                                "email": recipient,
-                                "result": "sent",
-                                "total": total,
-                                "sent": sent_count,
-                                "failed": failed_count,
-                                "remaining": remaining
-                            }) + "\n"
-                        )
-                    else:
-                        failed_count += 1
-                        remaining -= 1
-
-                        yield (
-                            json.dumps({
-                                "type": "progress",
-                                "batch": batch_index,
-                                "total_batches": total_batches,
-                                "email": recipient,
-                                "result": "failed",
-                                "error": err_msg,
-                                "total": total,
-                                "sent": sent_count,
-                                "failed": failed_count,
-                                "remaining": remaining
-                            }) + "\n"
-                        )
-
-                    if idx_in_batch < len(batch_list) - 1:
-                        time.sleep(random.uniform(0.9, 1.8))
-
-                if batch_index < total_batches:
-                    time.sleep(random.uniform(2.5, 4.5))
+                if idx < total - 1:
+                    time.sleep(random.uniform(0.7, 1.4))
 
         except smtplib.SMTPAuthenticationError:
-
             yield (
                 json.dumps({
                     "type": "error",
-                    "message":
-                    "Gmail authentication failed. Check Gmail and App Password.",
+                    "message": "Gmail authentication failed. Check Gmail and App Password.",
                     "total": total,
                     "sent": sent_count,
                     "failed": failed_count,
@@ -559,12 +371,10 @@ def send_batch():
             return
 
         except smtplib.SMTPException as exc:
-
             yield (
                 json.dumps({
                     "type": "error",
-                    "message":
-                    f"SMTP connection error: {str(exc)}",
+                    "message": f"SMTP connection error: {str(exc)}",
                     "total": total,
                     "sent": sent_count,
                     "failed": failed_count,
@@ -574,12 +384,10 @@ def send_batch():
             return
 
         except Exception as exc:
-
             yield (
                 json.dumps({
                     "type": "error",
-                    "message":
-                    f"Server error: {str(exc)}",
+                    "message": f"Server error: {str(exc)}",
                     "total": total,
                     "sent": sent_count,
                     "failed": failed_count,
@@ -595,13 +403,10 @@ def send_batch():
                 except Exception:
                     pass
 
-
         yield (
             json.dumps({
-                "type": "complete",
+                "type": "batch_complete",
                 "success": True,
-                "message":
-                "sending compleate Babu❤️",
                 "total": total,
                 "sent": sent_count,
                 "failed": failed_count,
@@ -609,17 +414,12 @@ def send_batch():
             }) + "\n"
         )
 
-
     return Response(
         generate(),
-        content_type=(
-            "application/x-ndjson; charset=utf-8"
-        ),
+        content_type="application/x-ndjson; charset=utf-8",
         headers={
-            "Cache-Control":
-            "no-cache, no-transform",
-            "X-Accel-Buffering":
-            "no"
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no"
         }
     )
 
@@ -630,7 +430,6 @@ def send_batch():
 
 @app.route("/health")
 def health():
-
     return jsonify({
         "status": "ok",
         "service": "Secure Mail Console",
@@ -643,7 +442,6 @@ def health():
 
 
 if __name__ == "__main__":
-
     app.run(
         host="0.0.0.0",
         port=5000,
