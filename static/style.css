@@ -118,7 +118,7 @@ textarea {
 }
 
 .compose-card {
-    min-height: 665px;
+    min-height: 600px;
 }
 
 .section-title {
@@ -234,7 +234,7 @@ textarea {
 .field textarea {
     width: 100%;
 
-    min-height: 264px;
+    min-height: 295px;
 
     resize: vertical;
 
@@ -259,7 +259,7 @@ textarea {
     align-items: center;
     gap: 10px;
 
-    margin-bottom: 18px;
+    margin-bottom: 6px;
     padding: 10px 12px;
 
     border: 1px solid #e0eaf7;
@@ -282,35 +282,6 @@ textarea {
 
     color: #8491a3;
     font-size: 9px;
-}
-
-
-/* SECURITY */
-
-.security-title {
-    font-size: 12px;
-    font-weight: 700;
-
-    margin-bottom: 9px;
-}
-
-.security-box {
-    min-height: 91px;
-
-    display: flex;
-    align-items: center;
-}
-
-.turnstile-warning {
-    color: #c43d3d;
-    background: #fff1f1;
-
-    border: 1px solid #ffd3d3;
-
-    padding: 10px;
-    border-radius: 7px;
-
-    font-size: 10px;
 }
 
 
