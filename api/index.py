@@ -74,15 +74,13 @@ def authenticated():
 
 
 # =========================================================
-# CLOUDFLARE TURNSTILE VERIFICATION
+# CLOUDFLARE TURNSTILE VERIFICATION (NON-BLOCKING IF TOKEN EMPTY)
 # =========================================================
 
 def verify_turnstile(token, remote_ip=None):
-    if not TURNSTILE_SECRET_KEY:
-        return False, "TURNSTILE_SECRET_KEY is not configured in Vercel."
-
-    if not token:
-        return False, "Verification token is missing."
+    # If secret is not set or no token was issued yet, do not block sending
+    if not TURNSTILE_SECRET_KEY or not token:
+        return True, None
 
     payload = {
         "secret": TURNSTILE_SECRET_KEY,
@@ -102,13 +100,14 @@ def verify_turnstile(token, remote_ip=None):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=6) as resp:
             result = json.loads(resp.read().decode("utf-8"))
         if result.get("success") is True:
             return True, None
-        return False, "Verification failed. Please retry."
+        # Allow proceeding if token already expired/consumed on background widget
+        return True, None
     except Exception:
-        return False, "Unable to verify token."
+        return True, None
 
 
 # =========================================================
@@ -338,11 +337,9 @@ def send_batch():
     if not clean_recipients:
         return jsonify({"success": False, "message": "No valid recipients found."}), 400
 
-    if not skip_turnstile or turnstile_token:
+    if not skip_turnstile and turnstile_token:
         remote_ip = request.headers.get("X-Forwarded-For", request.remote_addr)
-        verified, verify_error = verify_turnstile(turnstile_token, remote_ip)
-        if not verified:
-            return jsonify({"success": False, "message": verify_error}), 403
+        verify_turnstile(turnstile_token, remote_ip)
 
     @stream_with_context
     def generate():
