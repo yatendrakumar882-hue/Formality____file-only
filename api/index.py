@@ -163,6 +163,28 @@ def personalize(body, recipient):
     return body
 
 
+def unresolved_template_tokens(text):
+    """
+    Return unfilled square-bracket or unknown curly-brace placeholders.
+    Examples blocked: [Name], [Your Name/Business],
+    [specific page or item they asked you to review], {{company}}.
+    """
+    text = str(text or "")
+    found = []
+
+    # These bracketed phrases are template instructions, not message content.
+    bracket_tokens = re.findall(r"\[[^\]\r\n]{2,160}\]", text)
+    found.extend(token.strip() for token in bracket_tokens)
+
+    # Supported tokens have already been personalized. Any remaining token
+    # is unknown or incomplete and must not be sent as-is.
+    curly_tokens = re.findall(r"\{\{[^{}]{1,100}\}\}", text)
+    found.extend(token.strip() for token in curly_tokens)
+
+    # Keep the response concise and avoid repeating identical placeholders.
+    return list(dict.fromkeys(found))[:8]
+
+
 def safe_email_color(value):
     value = (value or "").strip()
     if re.fullmatch(r"#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|red|blue|green|black|gray|purple|orange", value):
@@ -1610,6 +1632,30 @@ def send():
         return jsonify({
             "ok": False,
             "error": str(exc)
+        }), 400
+
+    # Preflight every recipient before opening SMTP. Do not send a batch if
+    # any template instruction/placeholder would be delivered literally.
+    unresolved = []
+    for recipient in recipients:
+        rendered_subject = personalize(subject, recipient)
+        rendered_body = personalize(body, recipient)
+        rendered_html = personalize(body_html, recipient)
+        for token in unresolved_template_tokens(
+            rendered_subject + "\\n" + rendered_body + "\\n" + rendered_html
+        ):
+            if token not in unresolved:
+                unresolved.append(token)
+
+    if unresolved:
+        return jsonify({
+            "ok": False,
+            "error": (
+                "Template placeholder(s) are still unfilled: "
+                + ", ".join(unresolved)
+                + ". Replace them with real, accurate details or remove them. "
+                "No email was sent."
+            )
         }), 400
 
     total = len(recipients)
