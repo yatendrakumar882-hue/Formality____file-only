@@ -74,11 +74,10 @@ def authenticated():
 
 
 # =========================================================
-# CLOUDFLARE TURNSTILE VERIFICATION (NON-BLOCKING IF TOKEN EMPTY)
+# TURNSTILE VERIFICATION (NON-BLOCKING)
 # =========================================================
 
 def verify_turnstile(token, remote_ip=None):
-    # If secret is not set or no token was issued yet, do not block sending
     if not TURNSTILE_SECRET_KEY or not token:
         return True, None
 
@@ -100,11 +99,8 @@ def verify_turnstile(token, remote_ip=None):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            result = json.loads(resp.read().decode("utf-8"))
-        if result.get("success") is True:
-            return True, None
-        # Allow proceeding if token already expired/consumed on background widget
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            json.loads(resp.read().decode("utf-8"))
         return True, None
     except Exception:
         return True, None
@@ -416,7 +412,7 @@ def send_batch():
                     )
 
                 if idx < total - 1:
-                    time.sleep(random.uniform(0.20, 0.40))
+                    time.sleep(random.uniform(0.25, 0.45))
 
         except smtplib.SMTPAuthenticationError:
             yield (
