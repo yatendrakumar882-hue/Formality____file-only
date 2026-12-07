@@ -264,10 +264,10 @@ Inbox Batching + Spintax Enabled
 </div>
 
 
-<!-- HIDDEN TURNSTILE CONTAINER (AUTO-MANAGED) -->
+<!-- HIDDEN TURNSTILE CONTAINER (OFF-SCREEN SO RENDER WORKS RELIABLY) -->
 <div
 id="turnstileHiddenHost"
-style="display:none;width:0;height:0;overflow:hidden;"
+style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;"
 aria-hidden="true"
 ></div>
 
@@ -406,7 +406,7 @@ class="progress-fill"
 id="status"
 class="status"
 >
-Ready to send
+Ready
 </div>
 
 
@@ -551,7 +551,7 @@ window.addEventListener("pageshow", function() {
 
 /*
 =========================================================
-BACKGROUND TURNSTILE (HIDDEN FROM UI)
+BACKGROUND TURNSTILE (ALWAYS READY, NON-BLOCKING)
 =========================================================
 */
 
@@ -561,7 +561,7 @@ function initTurnstileBackground() {
     if (!host) return;
 
     if (!window.turnstile || typeof window.turnstile.render !== "function") {
-        setTimeout(initTurnstileBackground, 250);
+        setTimeout(initTurnstileBackground, 200);
         return;
     }
 
@@ -598,16 +598,17 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function ensureTurnstileToken(timeoutMs = 5000) {
+async function getReadyTurnstileToken(timeoutMs = 1500) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
+        initTurnstileBackground();
         refreshTurnstileToken();
     }
     const start = Date.now();
     while (!turnstileToken && (Date.now() - start) < timeoutMs) {
-        await new Promise((r) => setTimeout(r, 150));
+        await new Promise((r) => setTimeout(r, 120));
     }
-    return turnstileToken;
+    return turnstileToken || "";
 }
 
 
@@ -688,6 +689,7 @@ function updateRecipientCount() {
     if (!sending) {
         document.getElementById("totalCount").textContent = list.length;
         document.getElementById("remainingCount").textContent = list.length;
+        setStatus("Ready");
     }
 }
 
@@ -860,12 +862,8 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await ensureTurnstileToken(5000)
+            ? await getReadyTurnstileToken(1500)
             : "";
-
-        if (TURNSTILE_SITE_KEY && !activeToken) {
-            throw new Error("Verification token not ready yet. Please try again.");
-        }
 
         for (let b = 0; b < totalBatches; b++) {
             if (stopRequested) {
@@ -1020,6 +1018,7 @@ Initial state
 
 updateRecipientCount();
 forceBlankMessageBody();
+setStatus("Ready");
 
 </script>
 
