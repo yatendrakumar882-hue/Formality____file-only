@@ -244,11 +244,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Spintax Enabled
+Spintax &amp; Personalization Enabled
 </strong>
 
 <span>
-Spintax is always ON • 4 emails per batch (up to 6 batches = 24 emails).
+Spintax {Hi|Hello} is ON • 4 emails per batch (up to 6 batches = 24 emails).
 </span>
 
 </div>
@@ -498,9 +498,8 @@ const MAX_BATCHES = 6;
 const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 24 emails
 
 let isHTML = false;
-
 let sending = false;
-
+let stopRequested = false;
 let currentController = null;
 
 
@@ -511,45 +510,22 @@ FORCE MESSAGE BODY BLANK
 */
 
 function forceBlankMessageBody() {
-
-    const body =
-        document.getElementById(
-            "messageBody"
-        );
-
+    const body = document.getElementById("messageBody");
     if (body) {
         body.value = "";
         body.defaultValue = "";
     }
 }
 
+document.addEventListener("DOMContentLoaded", function() {
+    forceBlankMessageBody();
+    setTimeout(forceBlankMessageBody, 50);
+    setTimeout(forceBlankMessageBody, 300);
+});
 
-document.addEventListener(
-    "DOMContentLoaded",
-    function() {
-
-        forceBlankMessageBody();
-
-        setTimeout(
-            forceBlankMessageBody,
-            50
-        );
-
-        setTimeout(
-            forceBlankMessageBody,
-            300
-        );
-
-    }
-);
-
-
-window.addEventListener(
-    "pageshow",
-    function() {
-        forceBlankMessageBody();
-    }
-);
+window.addEventListener("pageshow", function() {
+    forceBlankMessageBody();
+});
 
 
 /*
@@ -559,32 +535,15 @@ PASSWORD
 */
 
 function togglePassword() {
-
-    const input =
-        document.getElementById(
-            "appPassword"
-        );
-
-    const icon =
-        document.getElementById(
-            "passwordIcon"
-        );
-
+    const input = document.getElementById("appPassword");
+    const icon = document.getElementById("passwordIcon");
 
     if (input.type === "password") {
-
         input.type = "text";
-
-        icon.className =
-            "fa-regular fa-eye-slash";
-
+        icon.className = "fa-regular fa-eye-slash";
     } else {
-
         input.type = "password";
-
-        icon.className =
-            "fa-regular fa-eye";
-
+        icon.className = "fa-regular fa-eye";
     }
 }
 
@@ -596,230 +555,83 @@ MODE
 */
 
 function setMode(htmlMode) {
-
     isHTML = htmlMode;
 
-
-    document
-        .getElementById("plainButton")
-        .classList.toggle(
-            "active",
-            !htmlMode
-        );
-
-
-    document
-        .getElementById("htmlButton")
-        .classList.toggle(
-            "active",
-            htmlMode
-        );
+    document.getElementById("plainButton").classList.toggle("active", !htmlMode);
+    document.getElementById("htmlButton").classList.toggle("active", htmlMode);
 }
 
 
 /*
 =========================================================
-EMAIL
+EMAIL & CHUNKING
 =========================================================
 */
 
 function isValidEmail(email) {
-
-    return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/
-        .test(email);
-
+    return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email);
 }
-
-
-/*
-=========================================================
-RECIPIENTS (MAX 24: 6 BATCHES x 4 EMAILS)
-=========================================================
-*/
 
 function getRecipients() {
-
-    const value =
-        document
-            .getElementById(
-                "recipients"
-            )
-            .value;
-
-
-    const pieces =
-        value.split(
-            /[\s,;]+/
-        );
-
-
+    const value = document.getElementById("recipients").value;
+    const pieces = value.split(/[\s,;]+/);
     const unique = [];
 
-
     for (const piece of pieces) {
-
-        const email =
-            piece
-                .trim()
-                .toLowerCase();
-
-
+        const email = piece.trim().toLowerCase();
         if (!email) continue;
-
         if (!isValidEmail(email)) continue;
-
         if (!unique.includes(email)) {
-
             unique.push(email);
-
         }
-
     }
 
-
-    return unique.slice(
-        0,
-        MAX_RECIPIENTS
-    );
+    return unique.slice(0, MAX_RECIPIENTS);
 }
 
+function chunkArray(list, size) {
+    const chunks = [];
+    for (let i = 0; i < list.length; i += size) {
+        chunks.push(list.slice(i, i + size));
+    }
+    return chunks;
+}
 
 function updateRecipientCount() {
+    const list = getRecipients();
 
-    const list =
-        getRecipients();
-
-
-    document
-        .getElementById(
-            "recipientCount"
-        )
-        .textContent =
-        list.length + " found";
-
+    document.getElementById("recipientCount").textContent = list.length + " found";
 
     if (!sending) {
-
-        document
-            .getElementById(
-                "totalCount"
-            )
-            .textContent =
-            list.length;
-
-
-        document
-            .getElementById(
-                "remainingCount"
-            )
-            .textContent =
-            list.length;
-
+        document.getElementById("totalCount").textContent = list.length;
+        document.getElementById("remainingCount").textContent = list.length;
     }
 }
 
-
-document
-    .getElementById(
-        "recipients"
-    )
-    .addEventListener(
-        "input",
-        updateRecipientCount
-    );
+document.getElementById("recipients").addEventListener("input", updateRecipientCount);
 
 
 /*
 =========================================================
-STATUS
+STATUS & PROGRESS
 =========================================================
 */
 
-function setStatus(
-    message,
-    type = ""
-) {
-
-    const status =
-        document.getElementById(
-            "status"
-        );
-
-
-    status.textContent =
-        message;
-
-
-    status.className =
-        "status " + type;
+function setStatus(message, type = "") {
+    const status = document.getElementById("status");
+    status.textContent = message;
+    status.className = "status " + type;
 }
 
+function updateProgress(total, sent, failed, remaining) {
+    const completed = sent + failed;
+    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
 
-/*
-=========================================================
-PROGRESS
-=========================================================
-*/
-
-function updateProgress(
-    total,
-    sent,
-    failed,
-    remaining
-) {
-
-    const completed =
-        sent + failed;
-
-
-    const percent =
-        total > 0
-            ? Math.round(
-                completed /
-                total *
-                100
-            )
-            : 0;
-
-
-    document
-        .getElementById(
-            "totalCount"
-        )
-        .textContent =
-        total;
-
-
-    document
-        .getElementById(
-            "sentCount"
-        )
-        .textContent =
-        sent;
-
-
-    document
-        .getElementById(
-            "failedCount"
-        )
-        .textContent =
-        failed;
-
-
-    document
-        .getElementById(
-            "remainingCount"
-        )
-        .textContent =
-        remaining;
-
-
-    document
-        .getElementById(
-            "progressBar"
-        )
-        .style.width =
-        percent + "%";
+    document.getElementById("totalCount").textContent = total;
+    document.getElementById("sentCount").textContent = sent;
+    document.getElementById("failedCount").textContent = failed;
+    document.getElementById("remainingCount").textContent = remaining;
+    document.getElementById("progressBar").style.width = percent + "%";
 }
 
 
@@ -829,519 +641,246 @@ POPUP
 =========================================================
 */
 
-function showCompletePopup(
-    sent,
-    failed
-) {
-
-    document
-        .getElementById(
-            "completeDetails"
-        )
-        .textContent =
+function showCompletePopup(sent, failed) {
+    document.getElementById("completeDetails").textContent =
         `${sent} sent${failed ? ` • ${failed} failed` : ""}`;
 
-
-    document
-        .getElementById(
-            "completeModal"
-        )
-        .classList.add(
-            "show"
-        );
+    document.getElementById("completeModal").classList.add("show");
 }
-
 
 function closeCompletePopup() {
-
-    document
-        .getElementById(
-            "completeModal"
-        )
-        .classList.remove(
-            "show"
-        );
+    document.getElementById("completeModal").classList.remove("show");
 }
 
-
-document.addEventListener(
-    "click",
-    function(event) {
-
-        const modal =
-            document.getElementById(
-                "completeModal"
-            );
-
-
-        if (
-            modal &&
-            modal.classList.contains(
-                "show"
-            )
-        ) {
-
-            closeCompletePopup();
-
-        }
-
+document.addEventListener("click", function() {
+    const modal = document.getElementById("completeModal");
+    if (modal && modal.classList.contains("show")) {
+        closeCompletePopup();
     }
-);
+});
 
-
-document.addEventListener(
-    "keydown",
-    function() {
-
-        const modal =
-            document.getElementById(
-                "completeModal"
-            );
-
-
-        if (
-            modal &&
-            modal.classList.contains(
-                "show"
-            )
-        ) {
-
-            closeCompletePopup();
-
-        }
-
+document.addEventListener("keydown", function() {
+    const modal = document.getElementById("completeModal");
+    if (modal && modal.classList.contains("show")) {
+        closeCompletePopup();
     }
-);
+});
 
 
 /*
 =========================================================
-SEND
+SLEEP HELPER
 =========================================================
 */
 
-async function sendBatch() {
+function waitMs(ms) {
+    return new Promise((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        const checkInterval = setInterval(() => {
+            if (stopRequested) {
+                clearTimeout(timer);
+                clearInterval(checkInterval);
+                resolve();
+            }
+        }, 150);
+    });
+}
 
+
+/*
+=========================================================
+SEND (6 BATCHES x 4 EMAILS = 24 EMAILS)
+=========================================================
+*/
+
+async function sendSingleChunk(payload, signal) {
+    const response = await fetch("/send-batch", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        signal: signal,
+        body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+        let message = "Sending request failed.";
+        try {
+            const data = await response.json();
+            message = data.message || message;
+        } catch (e) {}
+        throw new Error(message);
+    }
+
+    return response;
+}
+
+async function sendBatch() {
     if (sending) return;
 
-
-    const senderName =
-        document
-            .getElementById(
-                "senderName"
-            )
-            .value
-            .trim();
-
-
-    const gmail =
-        document
-            .getElementById(
-                "gmail"
-            )
-            .value
-            .trim();
-
-
-    const appPassword =
-        document
-            .getElementById(
-                "appPassword"
-            )
-            .value
-            .trim();
-
-
-    const subject =
-        document
-            .getElementById(
-                "subject"
-            )
-            .value
-            .trim();
-
-
-    const body =
-        document
-            .getElementById(
-                "messageBody"
-            )
-            .value;
-
-
-    const recipients =
-        getRecipients();
-
+    const senderName = document.getElementById("senderName").value.trim();
+    const gmail = document.getElementById("gmail").value.trim();
+    const appPassword = document.getElementById("appPassword").value.trim();
+    const subject = document.getElementById("subject").value.trim();
+    const body = document.getElementById("messageBody").value;
+    const recipients = getRecipients();
 
     if (!senderName) {
-
-        showToast(
-            "Enter Sender Name."
-        );
-
+        showToast("Enter Sender Name.");
         return;
     }
-
 
     if (!isValidEmail(gmail)) {
-
-        showToast(
-            "Enter a valid Gmail address."
-        );
-
+        showToast("Enter a valid Gmail address.");
         return;
     }
-
 
     if (!appPassword) {
-
-        showToast(
-            "Enter Google App Password."
-        );
-
+        showToast("Enter Google App Password.");
         return;
     }
-
 
     if (!subject) {
-
-        showToast(
-            "Enter email subject."
-        );
-
+        showToast("Enter email subject.");
         return;
     }
-
 
     if (!body.trim()) {
-
-        showToast(
-            "Enter message body."
-        );
-
+        showToast("Enter message body.");
         return;
     }
-
 
     if (!recipients.length) {
-
-        showToast(
-            "Add at least one valid recipient."
-        );
-
+        showToast("Add at least one valid recipient.");
         return;
     }
 
+    const batches = chunkArray(recipients, BATCH_SIZE);
+    const total = recipients.length;
+    const totalBatches = batches.length;
+
+    let totalSent = 0;
+    let totalFailed = 0;
+    let totalRemaining = total;
+    let hadFatalError = false;
 
     sending = true;
+    stopRequested = false;
 
-
-    currentController =
-        new AbortController();
-
-
-    const sendButton =
-        document.getElementById(
-            "sendButton"
-        );
-
-
-    const stopButton =
-        document.getElementById(
-            "stopButton"
-        );
-
+    const sendButton = document.getElementById("sendButton");
+    const stopButton = document.getElementById("stopButton");
 
     sendButton.disabled = true;
-
     stopButton.disabled = false;
 
-
-    updateProgress(
-        recipients.length,
-        0,
-        0,
-        recipients.length
-    );
-
-
-    setStatus(
-        "Sending emails in batches of 4...",
-        "sending"
-    );
-
+    updateProgress(total, 0, 0, total);
 
     try {
-
-        const response =
-            await fetch(
-                "/send-batch",
-                {
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type":
-                            "application/json"
-                    },
-
-                    signal:
-                        currentController.signal,
-
-                    body: JSON.stringify({
-
-                        sender_name:
-                            senderName,
-
-                        gmail:
-                            gmail,
-
-                        app_password:
-                            appPassword,
-
-                        subject:
-                            subject,
-
-                        body:
-                            body,
-
-                        is_html:
-                            isHTML,
-
-                        recipients:
-                            recipients
-
-                    })
-                }
-            );
-
-
-        if (!response.ok) {
-
-            let message =
-                "Sending request failed.";
-
-
-            try {
-
-                const data =
-                    await response.json();
-
-                message =
-                    data.message ||
-                    message;
-
-            } catch (e) {}
-
-
-            throw new Error(
-                message
-            );
-        }
-
-
-        const reader =
-            response.body.getReader();
-
-
-        const decoder =
-            new TextDecoder(
-                "utf-8"
-            );
-
-
-        let buffer = "";
-
-
-        while (true) {
-
-            const {
-                value,
-                done
-            } =
-                await reader.read();
-
-
-            if (done) break;
-
-
-            buffer +=
-                decoder.decode(
-                    value,
-                    {
-                        stream: true
-                    }
-                );
-
-
-            const lines =
-                buffer.split(
-                    "\n"
-                );
-
-
-            buffer =
-                lines.pop() || "";
-
-
-            for (
-                const line
-                of lines
-            ) {
-
-                if (!line.trim()) {
-                    continue;
-                }
-
-
-                let event;
-
-
-                try {
-
-                    event =
-                        JSON.parse(
-                            line
-                        );
-
-                } catch (e) {
-
-                    continue;
-                }
-
-
-                if (
-                    event.type ===
-                    "start"
-                ) {
-
-                    updateProgress(
-                        event.total,
-                        event.sent,
-                        event.failed,
-                        event.remaining
-                    );
-
-                }
-
-
-                else if (
-                    event.type ===
-                    "batch_start"
-                ) {
-
-                    setStatus(
-                        `Batch ${event.batch}/${event.total_batches} (${event.batch_size} emails)...`, "sending" );  }   else if ( event.type === "progress" ) {  updateProgress( event.total, event.sent, event.failed, event.remaining );   setStatus( `Batch ${event.batch || 1}: Sent ${event.sent}/${event.total}`,
-                        "sending"
-                    );
-
-                }
-
-
-                else if (
-                    event.type ===
-                    "complete"
-                ) {
-
-                    updateProgress(
-                        event.total,
-                        event.sent,
-                        event.failed,
-                        event.remaining
-                    );
-
-
-                    setStatus(
-                        event.message,
-                        "success"
-                    );
-
-
-                    showCompletePopup(
-                        event.sent,
-                        event.failed
-                    );
-
-                }
-
-
-                else if (
-                    event.type ===
-                    "error"
-                ) {
-
-                    updateProgress(
-                        event.total ||
-                        recipients.length,
-
-                        event.sent || 0,
-
-                        event.failed || 0,
-
-                        event.remaining ?? 0
-                    );
-
-
-                    setStatus(
-                        event.message ||
-                        "Sending failed.",
-                        "error"
-                    );
-
-
-                    showToast(
-                        event.message ||
-                        "Sending failed."
-                    );
-
-                }
-
+        for (let b = 0; b < totalBatches; b++) {
+            if (stopRequested) {
+                throw new DOMException("Aborted", "AbortError");
             }
 
+            const batchNumber = b + 1;
+            const currentChunk = batches[b];
+            let batchSent = 0;
+            let batchFailed = 0;
+
+            setStatus(
+                `Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
+                "sending"
+            );
+
+            currentController = new AbortController();
+
+            const response = await sendSingleChunk(
+                {
+                    sender_name: senderName,
+                    gmail: gmail,
+                    app_password: appPassword,
+                    subject: subject,
+                    body: body,
+                    is_html: isHTML,
+                    recipients: currentChunk
+                },
+                currentController.signal
+            );
+
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder("utf-8");
+            let buffer = "";
+
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split("\n");
+                buffer = lines.pop() || "";
+
+                for (const line of lines) {
+                    if (!line.trim()) continue;
+
+                    let event;
+                    try {
+                        event = JSON.parse(line);
+                    } catch (e) {
+                        continue;
+                    }
+
+                    if (event.type === "progress") {
+                        batchSent = event.sent || 0;
+                        batchFailed = event.failed || 0;
+
+                        const liveSent = totalSent + batchSent;
+                        const liveFailed = totalFailed + batchFailed;
+                        const liveRemaining = Math.max(0, total - (liveSent + liveFailed));
+
+                        updateProgress(total, liveSent, liveFailed, liveRemaining);
+                        setStatus(
+                            `Batch ${batchNumber}/${totalBatches}: Sent ${liveSent}/${total}`,
+                            "sending"
+                        );
+                    } else if (event.type === "error") {
+                        hadFatalError = true;
+                        throw new Error(event.message || "Sending failed.");
+                    }
+                }
+            }
+
+            totalSent += batchSent;
+            totalFailed += batchFailed;
+            totalRemaining = Math.max(0, total - (totalSent + totalFailed));
+            updateProgress(total, totalSent, totalFailed, totalRemaining);
+
+            if (batchNumber < totalBatches && !stopRequested) {
+                setStatus(
+                    `Batch ${batchNumber}/${totalBatches} done. Next batch starting...`,
+                    "sending"
+                );
+                await waitMs(2500);
+            }
         }
 
+        if (!hadFatalError && !stopRequested) {
+            setStatus("sending compleate Babu❤️", "success");
+            showCompletePopup(totalSent, totalFailed);
+        }
 
     } catch (error) {
-
-        if (
-            error.name ===
-            "AbortError"
-        ) {
-
-            setStatus(
-                "Sending stopped.",
-                "error"
-            );
-
-
-            showToast(
-                "Sending stopped."
-            );
-
+        if (error.name === "AbortError" || stopRequested) {
+            setStatus("Sending stopped.", "error");
+            showToast("Sending stopped.");
         } else {
-
-            setStatus(
-                error.message ||
-                "Connection error.",
-                "error"
-            );
-
-
-            showToast(
-                error.message ||
-                "Unable to contact server."
-            );
-
+            setStatus(error.message || "Connection error.", "error");
+            showToast(error.message || "Unable to contact server.");
         }
-
     }
 
-
     sending = false;
-
+    stopRequested = false;
     currentController = null;
-
     sendButton.disabled = false;
-
     stopButton.disabled = true;
 }
 
@@ -1353,22 +892,14 @@ STOP
 */
 
 function stopSending() {
+    if (!sending) return;
 
-    if (
-        !sending ||
-        !currentController
-    ) {
-        return;
+    stopRequested = true;
+    if (currentController) {
+        currentController.abort();
     }
 
-
-    currentController.abort();
-
-
-    setStatus(
-        "Stopping...",
-        "error"
-    );
+    setStatus("Stopping...", "error");
 }
 
 
@@ -1379,32 +910,13 @@ TOAST
 */
 
 function showToast(message) {
+    const toast = document.getElementById("toast");
+    toast.textContent = message;
+    toast.classList.add("show");
 
-    const toast =
-        document.getElementById(
-            "toast"
-        );
-
-
-    toast.textContent =
-        message;
-
-
-    toast.classList.add(
-        "show"
-    );
-
-
-    setTimeout(
-        function() {
-
-            toast.classList.remove(
-                "show"
-            );
-
-        },
-        3500
-    );
+    setTimeout(function() {
+        toast.classList.remove("show");
+    }, 3500);
 }
 
 
@@ -1413,7 +925,6 @@ Initial state
 */
 
 updateRecipientCount();
-
 forceBlankMessageBody();
 
 </script>
