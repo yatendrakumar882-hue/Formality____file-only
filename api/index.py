@@ -46,8 +46,8 @@ SMTP_TIMEOUT = 25
 
 MAX_RECIPIENTS = 25
 SEND_DELAY_SECONDS = max(
-    0.0,
-    min(float(os.getenv("SEND_DELAY_SECONDS", "0.3")), 30.0)
+    0.5,
+    min(float(os.getenv("SEND_DELAY_SECONDS", "1.0")), 30.0)
 )
 
 EMAIL_RE = re.compile(
@@ -1416,7 +1416,8 @@ def send():
             "error": "Recipient consent is required."
         }), 400
 
-    if not sender_name or len(sender_name) > 100:
+    if (not sender_name or len(sender_name) > 100
+            or "\r" in sender_name or "\n" in sender_name):
         return jsonify({
             "ok": False,
             "error": "Enter a valid sender name."
@@ -1434,13 +1435,14 @@ def send():
             "error": "This version supports personal Gmail accounts."
         }), 400
 
-    if len(app_password) < 12:
+    if len(app_password) != 16:
         return jsonify({
             "ok": False,
             "error": "Enter your Gmail App Password."
         }), 400
 
-    if not subject or len(subject) > 200:
+    if (not subject or len(subject) > 200
+            or "\r" in subject or "\n" in subject):
         return jsonify({
             "ok": False,
             "error": "Enter a valid subject."
@@ -1619,3 +1621,6 @@ def send():
             "X-Accel-Buffering": "no"
         }
     )
+
+# Vercel Python entry point
+handler = app
