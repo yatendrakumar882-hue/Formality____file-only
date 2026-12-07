@@ -27,6 +27,14 @@
     href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 >
 
+{% if turnstile_site_key %}
+<script
+src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+async
+defer
+></script>
+{% endif %}
+
 </head>
 
 
@@ -244,14 +252,48 @@ spellcheck="false"
 <div>
 
 <strong>
-Spintax &amp; Personalization Enabled
+Fast Batching + Spintax Enabled
 </strong>
 
 <span>
-Spintax {Hi|Hello} is ON • 4 emails per batch (up to 6 batches = 24 emails).
+4 emails per batch (up to 6 batches = 24 emails) • Spintax {Hi|Hello} &amp; {name} active.
 </span>
 
 </div>
+
+</div>
+
+
+<div class="security-title">
+
+<i class="fa-solid fa-shield-halved"></i>
+
+Spam Protection
+
+</div>
+
+
+<div class="security-box">
+
+{% if turnstile_site_key %}
+
+<div
+id="turnstileWidget"
+class="cf-turnstile"
+data-sitekey="{{ turnstile_site_key }}"
+data-theme="light"
+data-callback="turnstileCompleted"
+data-expired-callback="turnstileExpired"
+data-error-callback="turnstileError"
+></div>
+
+{% else %}
+
+<div class="turnstile-warning">
+Turnstile Site Key is not configured in Vercel.
+</div>
+
+{% endif %}
 
 </div>
 
@@ -496,11 +538,13 @@ class="toast"
 const BATCH_SIZE = 4;
 const MAX_BATCHES = 6;
 const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 24 emails
+const TURNSTILE_REQUIRED = {{ 'true' if turnstile_site_key else 'false' }};
 
 let isHTML = false;
 let sending = false;
 let stopRequested = false;
 let currentController = null;
+let turnstileToken = "";
 
 
 /*
@@ -526,6 +570,34 @@ document.addEventListener("DOMContentLoaded", function() {
 window.addEventListener("pageshow", function() {
     forceBlankMessageBody();
 });
+
+
+/*
+=========================================================
+CLOUDFLARE TURNSTILE
+=========================================================
+*/
+
+function turnstileCompleted(token) {
+    turnstileToken = token || "";
+}
+
+function turnstileExpired() {
+    turnstileToken = "";
+}
+
+function turnstileError() {
+    turnstileToken = "";
+}
+
+function resetTurnstileWidget() {
+    turnstileToken = "";
+    if (window.turnstile && document.getElementById("turnstileWidget")) {
+        try {
+            window.turnstile.reset("#turnstileWidget");
+        } catch (e) {}
+    }
+}
 
 
 /*
@@ -682,7 +754,7 @@ function waitMs(ms) {
                 clearInterval(checkInterval);
                 resolve();
             }
-        }, 150);
+        }, 100);
     });
 }
 
@@ -755,9 +827,15 @@ async function sendBatch() {
         return;
     }
 
+    if (TURNSTILE_REQUIRED && !turnstileToken) {
+        showToast("Complete Cloudflare verification.");
+        return;
+    }
+
     const batches = chunkArray(recipients, BATCH_SIZE);
     const total = recipients.length;
     const totalBatches = batches.length;
+    const initialToken = turnstileToken;
 
     let totalSent = 0;
     let totalFailed = 0;
@@ -787,7 +865,7 @@ async function sendBatch() {
             let batchFailed = 0;
 
             setStatus(
-                `Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
+                `Fast Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
                 "sending"
             );
 
@@ -801,7 +879,9 @@ async function sendBatch() {
                     subject: subject,
                     body: body,
                     is_html: isHTML,
-                    recipients: currentChunk
+                    recipients: currentChunk,
+                    turnstile_token: b === 0 ? initialToken : "",
+                    skip_turnstile: b > 0
                 },
                 currentController.signal
             );
@@ -855,16 +935,17 @@ async function sendBatch() {
 
             if (batchNumber < totalBatches && !stopRequested) {
                 setStatus(
-                    `Batch ${batchNumber}/${totalBatches} done. Next batch starting...`,
+                    `Batch ${batchNumber}/${totalBatches} done. Next batch in 1s...`,
                     "sending"
                 );
-                await waitMs(2500);
+                await waitMs(1000);
             }
         }
 
         if (!hadFatalError && !stopRequested) {
             setStatus("sending compleate Babu❤️", "success");
             showCompletePopup(totalSent, totalFailed);
+            resetTurnstileWidget();
         }
 
     } catch (error) {
@@ -875,6 +956,7 @@ async function sendBatch() {
             setStatus(error.message || "Connection error.", "error");
             showToast(error.message || "Unable to contact server.");
         }
+        resetTurnstileWidget();
     }
 
     sending = false;
