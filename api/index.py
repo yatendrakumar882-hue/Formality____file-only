@@ -52,7 +52,7 @@ EMAIL_RE = re.compile(
 def valid_email(value):
     return bool(
         EMAIL_RE.fullmatch(
-            value.strip()
+            str(value or "").strip()
         )
     )
 
@@ -106,10 +106,10 @@ def html_to_plain_text(html_content):
     text = re.sub(r"<[^>]+>", "", text)
     text = html_lib.unescape(text)
     text = re.sub(r"\n{3,}", "\n\n", text)
-    return text.strip() or "Please view this message in an HTML-enabled email client."
+    return text.strip() or "Hello,\n\nPlease view this message."
 
 
-def build_inbox_friendly_message(sender_name, sender_gmail, recipient, subject, body, is_html):
+def build_clean_message(sender_name, sender_gmail, recipient, subject, body, is_html):
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
@@ -132,6 +132,51 @@ def build_inbox_friendly_message(sender_name, sender_gmail, recipient, subject, 
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["Auto-Submitted"] = "no"
     return msg
+
+
+def connect_gmail_smtp(gmail, app_password):
+    context = ssl.create_default_context()
+    server = smtplib.SMTP_SSL(
+        "smtp.gmail.com",
+        465,
+        context=context,
+        timeout=25
+    )
+    server.login(gmail, app_password)
+    return server
+
+
+def send_with_retry(server, gmail, app_password, recipient, message, max_retries=2):
+    last_err = None
+    for attempt in range(max_retries + 1):
+        try:
+            server.sendmail(
+                gmail,
+                [recipient],
+                message.as_string()
+            )
+            return True, server, None
+        except smtplib.SMTPAuthenticationError as exc:
+            return False, server, f"Authentication error: {exc}"
+        except (smtplib.SMTPServerDisconnected, smtplib.SMTPException, OSError) as exc:
+            last_err = exc
+            if attempt < max_retries:
+                time.sleep(1.5 * (attempt + 1))
+                try:
+                    try:
+                        server.quit()
+                    except Exception:
+                        pass
+                    server = connect_gmail_smtp(gmail, app_password)
+                except Exception as reconn_exc:
+                    last_err = reconn_exc
+            else:
+                break
+        except Exception as exc:
+            last_err = exc
+            break
+
+    return False, server, str(last_err or "Failed to send email.")
 
 
 # =========================================================
@@ -413,103 +458,90 @@ def send_batch():
         )
 
 
-        context = ssl.create_default_context()
-
+        server = None
 
         try:
+            server = connect_gmail_smtp(gmail, app_password)
 
-            with smtplib.SMTP_SSL(
-                "smtp.gmail.com",
-                465,
-                context=context,
-                timeout=20
-            ) as server:
+            for batch_index, batch_list in enumerate(batches, start=1):
 
-                server.login(
-                    gmail,
-                    app_password
+                yield (
+                    json.dumps({
+                        "type": "batch_start",
+                        "batch": batch_index,
+                        "total_batches": total_batches,
+                        "batch_size": len(batch_list),
+                        "total": total,
+                        "sent": sent_count,
+                        "failed": failed_count,
+                        "remaining": remaining
+                    }) + "\n"
                 )
 
-                for batch_index, batch_list in enumerate(batches, start=1):
+                for idx_in_batch, recipient in enumerate(batch_list):
 
-                    yield (
-                        json.dumps({
-                            "type": "batch_start",
-                            "batch": batch_index,
-                            "total_batches": total_batches,
-                            "batch_size": len(batch_list),
-                            "total": total,
-                            "sent": sent_count,
-                            "failed": failed_count,
-                            "remaining": remaining
-                        }) + "\n"
+                    final_subject = expand_spintax(subject)
+                    final_body = expand_spintax(body)
+
+                    message = build_clean_message(
+                        sender_name=sender_name,
+                        sender_gmail=gmail,
+                        recipient=recipient,
+                        subject=final_subject,
+                        body=final_body,
+                        is_html=is_html
                     )
 
-                    for idx_in_batch, recipient in enumerate(batch_list):
+                    ok, server, err_msg = send_with_retry(
+                        server=server,
+                        gmail=gmail,
+                        app_password=app_password,
+                        recipient=recipient,
+                        message=message,
+                        max_retries=2
+                    )
 
-                        try:
+                    if ok:
+                        sent_count += 1
+                        remaining -= 1
 
-                            final_subject = expand_spintax(subject)
-                            final_body = expand_spintax(body)
+                        yield (
+                            json.dumps({
+                                "type": "progress",
+                                "batch": batch_index,
+                                "total_batches": total_batches,
+                                "email": recipient,
+                                "result": "sent",
+                                "total": total,
+                                "sent": sent_count,
+                                "failed": failed_count,
+                                "remaining": remaining
+                            }) + "\n"
+                        )
+                    else:
+                        failed_count += 1
+                        remaining -= 1
 
-                            message = build_inbox_friendly_message(
-                                sender_name=sender_name,
-                                sender_gmail=gmail,
-                                recipient=recipient,
-                                subject=final_subject,
-                                body=final_body,
-                                is_html=is_html
-                            )
+                        yield (
+                            json.dumps({
+                                "type": "progress",
+                                "batch": batch_index,
+                                "total_batches": total_batches,
+                                "email": recipient,
+                                "result": "failed",
+                                "error": err_msg,
+                                "total": total,
+                                "sent": sent_count,
+                                "failed": failed_count,
+                                "remaining": remaining
+                            }) + "\n"
+                        )
 
-                            server.sendmail(
-                                gmail,
-                                [recipient],
-                                message.as_string()
-                            )
+                    if idx_in_batch < len(batch_list) - 1:
+                        time.sleep(random.uniform(0.9, 1.8))
 
-                            sent_count += 1
-                            remaining -= 1
-
-                            yield (
-                                json.dumps({
-                                    "type": "progress",
-                                    "batch": batch_index,
-                                    "total_batches": total_batches,
-                                    "email": recipient,
-                                    "result": "sent",
-                                    "total": total,
-                                    "sent": sent_count,
-                                    "failed": failed_count,
-                                    "remaining": remaining
-                                }) + "\n"
-                            )
-
-                        except Exception as exc:
-
-                            failed_count += 1
-                            remaining -= 1
-
-                            yield (
-                                json.dumps({
-                                    "type": "progress",
-                                    "batch": batch_index,
-                                    "total_batches": total_batches,
-                                    "email": recipient,
-                                    "result": "failed",
-                                    "error": str(exc),
-                                    "total": total,
-                                    "sent": sent_count,
-                                    "failed": failed_count,
-                                    "remaining": remaining
-                                }) + "\n"
-                            )
-
-                        if idx_in_batch < len(batch_list) - 1:
-                            time.sleep(random.uniform(0.8, 1.8))
-
-                    if batch_index < total_batches:
-                        time.sleep(random.uniform(2.5, 4.5))
-
+                if batch_index < total_batches:
+                    time.sleep(random.uniform(2.5, 4.5))
 
         except smtplib.SMTPAuthenticationError:
 
@@ -524,9 +556,7 @@ def send_batch():
                     "remaining": remaining
                 }) + "\n"
             )
-
             return
-
 
         except smtplib.SMTPException as exc:
 
@@ -541,9 +571,7 @@ def send_batch():
                     "remaining": remaining
                 }) + "\n"
             )
-
             return
-
 
         except Exception as exc:
 
@@ -558,8 +586,14 @@ def send_batch():
                     "remaining": remaining
                 }) + "\n"
             )
-
             return
+
+        finally:
+            if server is not None:
+                try:
+                    server.quit()
+                except Exception:
+                    pass
 
 
         yield (
