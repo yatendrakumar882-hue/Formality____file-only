@@ -7,7 +7,7 @@ import secrets
 import smtplib
 import logging
 from html.parser import HTMLParser
-from html import escape as html_escape
+from html import escape as html_escape, unescape as html_unescape
 
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -853,6 +853,7 @@ button:disabled{
                 </label>
             </div>
             <div id="richEditor" class="rich-editor" contenteditable="true"
+                 oninput="document.getElementById('body').value=this.innerText||this.textContent||'';document.getElementById('body_html').value=this.innerHTML;" 
                  role="textbox" aria-multiline="true" lang="en"
                  data-placeholder="Write your message here..."
                  required></div>
@@ -877,6 +878,7 @@ button:disabled{
                 type="checkbox"
                 id="consent"
                 name="consent"
+                form="emailForm"
                 value="yes"
                 required
             >
@@ -916,6 +918,8 @@ button:disabled{
 
         <textarea
             id="recipients"
+            name="recipients"
+            form="emailForm"
             placeholder="recipient1@example.com&#10;recipient2@example.com"
             style="min-height:150px"
         ></textarea>
@@ -1606,6 +1610,18 @@ def send():
     subject = request.form.get("subject", "").strip()
     body = request.form.get("body", "").strip()
     body_html = request.form.get("body_html", "").strip()
+
+    # If a browser submits the rich editor HTML but misses the hidden plain text,
+    # derive a readable text alternative rather than rejecting the message.
+    if not body and body_html:
+        text_body = re.sub(
+            r"(?i)<(br|/p|/div|/li|/h[1-6])\s*/?>",
+            "\n",
+            body_html
+        )
+        text_body = re.sub(r"<[^>]+>", " ", text_body)
+        body = html_unescape(text_body).strip()
+
     consent = request.form.get("consent", "").strip().lower()
 
     if consent not in ("yes", "on", "true", "1"):
