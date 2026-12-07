@@ -11,6 +11,8 @@ import json
 import secrets
 import random
 import time
+import urllib.request
+import urllib.parse
 import html as html_lib
 
 from email.mime.text import MIMEText
@@ -37,9 +39,19 @@ app.secret_key = os.environ.get(
     "change-this-session-secret-in-env"
 )
 
+TURNSTILE_SITE_KEY = os.environ.get(
+    "TURNSTILE_SITE_KEY",
+    ""
+).strip()
 
-BATCH_SIZE = 8
-MAX_BATCHES = 10
+TURNSTILE_SECRET_KEY = os.environ.get(
+    "TURNSTILE_SECRET_KEY",
+    ""
+).strip()
+
+
+BATCH_SIZE = 4
+MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
 
@@ -62,6 +74,44 @@ def authenticated():
 
 
 # =========================================================
+# CLOUDFLARE TURNSTILE VERIFICATION
+# =========================================================
+
+def verify_turnstile(token, remote_ip=None):
+    if not TURNSTILE_SECRET_KEY:
+        return False, "TURNSTILE_SECRET_KEY is not configured in Vercel."
+
+    if not token:
+        return False, "Cloudflare verification token is missing."
+
+    payload = {
+        "secret": TURNSTILE_SECRET_KEY,
+        "response": token
+    }
+    if remote_ip:
+        payload["remoteip"] = str(remote_ip).split(",")[0].strip()
+
+    encoded = urllib.parse.urlencode(payload).encode("utf-8")
+    req = urllib.request.Request(
+        "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+        data=encoded,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded"
+        },
+        method="POST"
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            result = json.loads(resp.read().decode("utf-8"))
+        if result.get("success") is True:
+            return True, None
+        return False, "Cloudflare verification failed. Please retry."
+    except Exception:
+        return False, "Unable to verify Cloudflare token."
+
+
+# =========================================================
 # SPINTAX & PERSONALIZATION
 # =========================================================
 
@@ -78,7 +128,6 @@ def expand_spintax(text):
             return match.group(0)
         return random.choice(options)
 
-    # Support up to 2 nested levels of spintax safely
     result = text
     for _ in range(2):
         updated = SPINTAX_RE.sub(replace_match, result)
@@ -141,14 +190,14 @@ def connect_gmail_smtp(gmail, app_password):
         "smtp.gmail.com",
         465,
         context=context,
-        timeout=20
+        timeout=15
     )
     server.ehlo()
     server.login(gmail, app_password)
     return server
 
 
-def send_with_retry(server, gmail, app_password, recipient, message, max_retries=2):
+def send_with_retry(server, gmail, app_password, recipient, message, max_retries=1):
     last_err = None
     for attempt in range(max_retries + 1):
         try:
@@ -163,7 +212,7 @@ def send_with_retry(server, gmail, app_password, recipient, message, max_retries
         except (smtplib.SMTPServerDisconnected, smtplib.SMTPException, OSError) as exc:
             last_err = exc
             if attempt < max_retries:
-                time.sleep(1.0 * (attempt + 1))
+                time.sleep(0.5)
                 try:
                     try:
                         server.quit()
@@ -225,7 +274,10 @@ def logout():
 def home():
     if not authenticated():
         return redirect(url_for("login"))
-    return render_template("index.html")
+    return render_template(
+        "index.html",
+        turnstile_site_key=TURNSTILE_SITE_KEY
+    )
 
 
 # =========================================================
@@ -249,6 +301,8 @@ def send_batch():
     body = str(data.get("body", ""))
     is_html = bool(data.get("is_html", False))
     recipients = data.get("recipients", [])
+    turnstile_token = str(data.get("turnstile_token", "")).strip()
+    skip_turnstile = bool(data.get("skip_turnstile", False))
 
     if not sender_name:
         return jsonify({"success": False, "message": "Sender Name is required."}), 400
@@ -274,11 +328,17 @@ def send_batch():
         if valid_email(email) and email not in clean_recipients:
             clean_recipients.append(email)
 
-    # Process max 4 emails per batch call to prevent serverless timeouts
     clean_recipients = clean_recipients[:BATCH_SIZE]
 
     if not clean_recipients:
         return jsonify({"success": False, "message": "No valid recipients found."}), 400
+
+    # Verify Turnstile on first batch request (or when token is supplied)
+    if not skip_turnstile or turnstile_token:
+        remote_ip = request.headers.get("X-Forwarded-For", request.remote_addr)
+        verified, verify_error = verify_turnstile(turnstile_token, remote_ip)
+        if not verified:
+            return jsonify({"success": False, "message": verify_error}), 403
 
     @stream_with_context
     def generate():
@@ -321,7 +381,7 @@ def send_batch():
                     app_password=app_password,
                     recipient=recipient,
                     message=message,
-                    max_retries=2
+                    max_retries=1
                 )
 
                 if ok:
@@ -354,8 +414,9 @@ def send_batch():
                         }) + "\n"
                     )
 
+                # Fast pacing between emails in the same batch
                 if idx < total - 1:
-                    time.sleep(random.uniform(0.7, 1.4))
+                    time.sleep(random.uniform(0.20, 0.45))
 
         except smtplib.SMTPAuthenticationError:
             yield (
@@ -437,6 +498,7 @@ def health():
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
+        "turnstile_enabled": bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY),
         "spintax": "always_on"
     })
 
