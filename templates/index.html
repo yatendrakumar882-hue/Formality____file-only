@@ -27,14 +27,6 @@
     href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 >
 
-{% if turnstile_site_key %}
-<script
-src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-async
-defer
-></script>
-{% endif %}
-
 </head>
 
 
@@ -256,43 +248,10 @@ Spintax Enabled
 </strong>
 
 <span>
-Spintax is always ON.
+Spintax is always ON • 4 emails per batch (up to 6 batches = 24 emails).
 </span>
 
 </div>
-
-</div>
-
-
-<div class="security-title">
-
-<i class="fa-solid fa-shield-halved"></i>
-
-Spam Protection
-
-</div>
-
-
-<div class="security-box">
-
-{% if turnstile_site_key %}
-
-<div
-class="cf-turnstile"
-data-sitekey="{{ turnstile_site_key }}"
-data-theme="light"
-data-callback="turnstileCompleted"
-data-expired-callback="turnstileExpired"
-data-error-callback="turnstileError"
-></div>
-
-{% else %}
-
-<div class="turnstile-warning">
-Turnstile Site Key is not configured.
-</div>
-
-{% endif %}
 
 </div>
 
@@ -327,7 +286,7 @@ class="count-badge"
 
 
 <div class="recipient-subtitle">
-Paste emails (comma separated, new lines, or Excel copy)
+Paste emails (comma separated, new lines, or Excel copy • Max 24 emails: 6 batches x 4)
 </div>
 
 
@@ -534,11 +493,13 @@ class="toast"
 
 <script>
 
+const BATCH_SIZE = 4;
+const MAX_BATCHES = 6;
+const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 24 emails
+
 let isHTML = false;
 
 let sending = false;
-
-let turnstileToken = "";
 
 let currentController = null;
 
@@ -563,11 +524,6 @@ function forceBlankMessageBody() {
 }
 
 
-/*
-Run immediately after DOM is ready.
-This also clears any browser-restored value.
-*/
-
 document.addEventListener(
     "DOMContentLoaded",
     function() {
@@ -588,36 +544,12 @@ document.addEventListener(
 );
 
 
-/*
-Also clear when browser restores page
-from back/forward cache.
-*/
-
 window.addEventListener(
     "pageshow",
     function() {
         forceBlankMessageBody();
     }
 );
-
-
-/*
-=========================================================
-TURNSTILE
-=========================================================
-*/
-
-function turnstileCompleted(token) {
-    turnstileToken = token || "";
-}
-
-function turnstileExpired() {
-    turnstileToken = "";
-}
-
-function turnstileError() {
-    turnstileToken = "";
-}
 
 
 /*
@@ -701,7 +633,7 @@ function isValidEmail(email) {
 
 /*
 =========================================================
-RECIPIENTS
+RECIPIENTS (MAX 24: 6 BATCHES x 4 EMAILS)
 =========================================================
 */
 
@@ -747,7 +679,7 @@ function getRecipients() {
 
     return unique.slice(
         0,
-        25
+        MAX_RECIPIENTS
     );
 }
 
@@ -932,12 +864,6 @@ function closeCompletePopup() {
 }
 
 
-/*
-=========================================================
-CLOSE POPUP BY CLICKING ANYWHERE
-=========================================================
-*/
-
 document.addEventListener(
     "click",
     function(event) {
@@ -955,10 +881,6 @@ document.addEventListener(
             )
         ) {
 
-            /*
-            Clicking anywhere closes it.
-            */
-
             closeCompletePopup();
 
         }
@@ -966,12 +888,6 @@ document.addEventListener(
     }
 );
 
-
-/*
-=========================================================
-CLOSE POPUP WITH ANY KEY
-=========================================================
-*/
 
 document.addEventListener(
     "keydown",
@@ -1117,16 +1033,6 @@ async function sendBatch() {
     }
 
 
-    if (!turnstileToken) {
-
-        showToast(
-            "Complete Cloudflare verification."
-        );
-
-        return;
-    }
-
-
     sending = true;
 
 
@@ -1160,7 +1066,7 @@ async function sendBatch() {
 
 
     setStatus(
-        "Sending emails...",
+        "Sending emails in batches of 4...",
         "sending"
     );
 
@@ -1202,10 +1108,7 @@ async function sendBatch() {
                             isHTML,
 
                         recipients:
-                            recipients,
-
-                        turnstile_token:
-                            turnstileToken
+                            recipients
 
                     })
                 }
@@ -1323,19 +1226,11 @@ async function sendBatch() {
 
                 else if (
                     event.type ===
-                    "progress"
+                    "batch_start"
                 ) {
 
-                    updateProgress(
-                        event.total,
-                        event.sent,
-                        event.failed,
-                        event.remaining
-                    );
-
-
                     setStatus(
-                        `Sending emails... ${event.sent}/${event.total}`,
+                        `Batch ${event.batch}/${event.total_batches} (${event.batch_size} emails)...`, "sending" );  }   else if ( event.type === "progress" ) {  updateProgress( event.total, event.sent, event.failed, event.remaining );   setStatus( `Batch ${event.batch || 1}: Sent ${event.sent}/${event.total}`,
                         "sending"
                     );
 
