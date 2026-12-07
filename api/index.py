@@ -6,6 +6,8 @@ import ssl
 import secrets
 import smtplib
 import logging
+from html.parser import HTMLParser
+from html import escape as html_escape
 
 from datetime import datetime, timezone
 from email.message import EmailMessage
@@ -46,8 +48,8 @@ SMTP_TIMEOUT = 25
 
 MAX_RECIPIENTS = 25
 SEND_DELAY_SECONDS = max(
-    0.5,
-    min(float(os.getenv("SEND_DELAY_SECONDS", "1.0")), 30.0)
+    3.0,
+    min(float(os.getenv("SEND_DELAY_SECONDS", "3.0")), 30.0)
 )
 
 EMAIL_RE = re.compile(
@@ -161,7 +163,70 @@ def personalize(body, recipient):
     return body
 
 
-def build_message(sender_name, sender_email, recipient, subject, body):
+def safe_email_color(value):
+    value = (value or "").strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}|red|blue|green|black|gray|purple|orange", value):
+        return value
+    match = re.fullmatch(r"rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)", value, re.I)
+    if match:
+        channels = [int(part) for part in match.groups()]
+        if all(0 <= part <= 255 for part in channels):
+            return "#" + "".join(f"{part:02x}" for part in channels)
+    return ""
+
+
+class EmailHTMLSanitizer(HTMLParser):
+    """Allow a small set of safe formatting tags for user-authored email HTML."""
+    ALLOWED = {"b", "strong", "i", "em", "u", "p", "div", "br", "ul", "ol", "li", "span"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == "font":
+            color = safe_email_color(dict(attrs).get("color", ""))
+            if color:
+                self.parts.append('<span style="color:' + color + '">')
+            else:
+                self.parts.append("<span>")
+            return
+        if tag not in self.ALLOWED:
+            return
+        if tag == "span":
+            style = dict(attrs).get("style", "")
+            match = re.fullmatch(r"\s*color\s*:\s*(.+?)\s*;?\s*", style)
+            color = safe_email_color(match.group(1)) if match else ""
+            if color:
+                self.parts.append('<span style="color:' + color + '">')
+            else:
+                self.parts.append("<span>")
+        else:
+            self.parts.append("<" + tag + ">")
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag == "font":
+            self.parts.append("</span>")
+        elif tag in self.ALLOWED and tag != "br":
+            self.parts.append("</" + tag + ">")
+
+    def handle_data(self, data):
+        self.parts.append(html_escape(data, quote=False))
+
+    def result(self):
+        return "".join(self.parts)
+
+
+def sanitize_email_html(value):
+    parser = EmailHTMLSanitizer()
+    parser.feed(value or "")
+    parser.close()
+    return parser.result()
+
+
+def build_message(sender_name, sender_email, recipient, subject, body, body_html=""):
     message = EmailMessage()
 
     message["From"] = formataddr((sender_name, sender_email))
@@ -170,7 +235,12 @@ def build_message(sender_name, sender_email, recipient, subject, body):
     message["Date"] = datetime.now(timezone.utc)
     message["Message-ID"] = make_msgid()
 
-    message.set_content(personalize(body, recipient))
+    plain = personalize(body, recipient)
+    message.set_content(plain)
+
+    safe_html = sanitize_email_html(body_html)
+    if safe_html:
+        message.add_alternative(personalize(safe_html, recipient), subtype="html")
 
     return message
 
@@ -307,18 +377,25 @@ DASHBOARD_HTML = """
 
 body{
     margin:0;
-    padding:25px;
+    padding:0 25px 25px;
     background:var(--bg);
     color:var(--text);
     font-family:Arial,sans-serif;
 }
 
 .container{
-    max-width:1450px;
+    max-width:1030px;
     margin:auto;
 }
 
 header{
+    width:100vw;
+    position:relative;
+    left:50%;
+    margin-left:-50vw;
+    padding:14px max(20px, calc((100vw - 1030px)/2));
+    background:#0c1b37;
+    color:#fff;
     display:flex;
     justify-content:space-between;
     align-items:center;
@@ -333,7 +410,7 @@ header h1{
 }
 
 header p{
-    color:var(--muted);
+    color:#c8d2e5;
     font-size:13px;
     margin-top:7px;
 }
@@ -345,7 +422,7 @@ header p{
 }
 
 .secure-status{
-    color:var(--green);
+    color:#38d9a0;
     font-size:12px;
 }
 
@@ -385,6 +462,14 @@ header p{
 }
 
 .field{margin-bottom:16px}
+.sender-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.editor-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.editor-toolbar button{padding:8px 12px;background:#edf1f8;color:#344158;border:1px solid #dce3ed}
+.editor-toolbar select{width:auto;max-width:160px;padding:8px;border:1px solid #d9e0eb;border-radius:8px;background:white;color:#202938}
+.rich-editor{min-height:180px;max-height:420px;overflow:auto;padding:12px 13px;border:1px solid #d9e0eb;border-radius:9px;background:#fff;color:#202938;font-size:14px;line-height:1.5;outline:none}
+.rich-editor:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(65,105,225,.08)}
+.stop-btn{background:#fff0f1;color:#c52f45;border:1px solid #f3cbd1}
+.editor-note{font-size:11px;color:var(--muted);margin-top:6px}
 
 label{
     display:block;
@@ -488,7 +573,7 @@ button:disabled{
 
 .stats{
     display:grid;
-    grid-template-columns:repeat(3,1fr);
+    grid-template-columns:repeat(2,1fr);
     gap:10px;
 }
 
@@ -608,6 +693,7 @@ button:disabled{
     .panel{padding:17px}
 }
 
+@media(max-width:520px){.sender-grid{grid-template-columns:1fr}}
 @media(max-width:420px){
     .stats{grid-template-columns:1fr 1fr}
     .buttons button{width:100%}
@@ -621,7 +707,8 @@ button:disabled{
 
 <header>
     <div>
-        <h1>Email Sending Dashboard</h1>
+        <div style="font-size:10px;letter-spacing:2px;color:#a8bad8;font-weight:bold">MAIL OPERATIONS</div>
+        <h1 style="font-size:20px;margin-top:3px">Secure Mail Console</h1>
         <p>Compose, send and monitor your email process.</p>
     </div>
 
@@ -654,6 +741,7 @@ button:disabled{
             value="{{ token }}"
         >
 
+        <div class="sender-grid">
         <div class="field">
             <label for="sender_name">Sender Name</label>
             <input
@@ -704,15 +792,35 @@ button:disabled{
             >
         </div>
 
+        </div>
+
         <div class="field">
             <label for="body">Email Message</label>
-            <textarea
-                id="body"
-                name="body"
-                placeholder="Write your plain-text email here..."
-                maxlength="50000"
-                required
-            ></textarea>
+            <div class="editor-toolbar" aria-label="Message formatting">
+                <button type="button" id="boldBtn" title="Bold"><b>B</b></button>
+                <label style="margin:0;font-size:12px">Text color
+                    <select id="textColor" aria-label="Text color">
+                        <option value="#202938">Black</option><option value="#2457d6">Blue</option>
+                        <option value="#159765">Green</option><option value="#c52f45">Red</option>
+                        <option value="#7c3aed">Purple</option><option value="#d97706">Orange</option>
+                    </select>
+                </label>
+                <label style="margin:0;font-size:12px">Language
+                    <select id="contentLanguage" name="content_language" aria-label="Writing language">
+                        <option value="en">English</option><option value="hi">Hindi</option>
+                        <option value="es">Spanish</option><option value="fr">French</option>
+                        <option value="de">German</option><option value="ar">Arabic</option>
+                    </select>
+                </label>
+            </div>
+            <div id="richEditor" class="rich-editor" contenteditable="true"
+                 role="textbox" aria-multiline="true" lang="en"
+                 data-placeholder="Write your message here..."
+                 required></div>
+            <textarea id="body" name="body" hidden></textarea>
+            <input type="hidden" id="body_html" name="body_html">
+
+            <div class="editor-note">Bold and color formatting is included in the HTML email. Language selection sets the writing language label; it does not automatically translate your text.</div>
 
             <div class="hint">
                 Personalization:
@@ -747,6 +855,7 @@ button:disabled{
                 id="sendButton"
             >Send All</button>
 
+            <button type="button" class="stop-btn" id="stopUpdatesButton" disabled>Stop UI Updates</button>
             <button
                 type="button"
                 class="secondary-btn"
@@ -793,6 +902,10 @@ button:disabled{
         <div class="stat">
             <span>Failed</span>
             <strong id="failedCount">0</strong>
+        </div>
+        <div class="stat">
+            <span>Remaining</span>
+            <strong id="remainingCount">0</strong>
         </div>
     </div>
 
@@ -854,7 +967,7 @@ const recipientList = document.getElementById("recipientList");
 let sending = false;
 let logoutArmed = false;
 let logoutTimer = null;
-
+let sendController = null;
 let stats = {
     total: 0,
     sent: 0,
@@ -919,6 +1032,9 @@ function updateStats() {
     document.getElementById("failedCount").textContent = stats.failed;
 
     const completed = stats.sent + stats.failed;
+
+    document.getElementById("remainingCount").textContent =
+        Math.max(0, stats.total - completed);
 
     const percent = stats.total
         ? Math.min(100, Math.round(completed / stats.total * 100))
@@ -1108,6 +1224,35 @@ async function readStream(response) {
 
 
 // =====================================================
+// RICH TEXT EDITOR
+// =====================================================
+const editor = document.getElementById("richEditor");
+const bodyField = document.getElementById("body");
+const htmlField = document.getElementById("body_html");
+const languageSelect = document.getElementById("contentLanguage");
+
+document.getElementById("boldBtn").addEventListener("click", () => {
+    editor.focus();
+    document.execCommand("bold", false, null);
+});
+
+document.getElementById("textColor").addEventListener("change", event => {
+    editor.focus();
+    document.execCommand("foreColor", false, event.target.value);
+});
+
+languageSelect.addEventListener("change", () => {
+    editor.lang = languageSelect.value;
+    editor.dataset.writingLanguage = languageSelect.value;
+    editor.focus();
+});
+
+function syncEditorFields() {
+    htmlField.value = editor.innerHTML;
+    bodyField.value = editor.innerText || editor.textContent || "";
+}
+
+// =====================================================
 // SEND FORM
 // =====================================================
 
@@ -1152,15 +1297,21 @@ form.addEventListener("submit", async function(event) {
     setStatus("Starting email sending...");
     addLog("Send request started.");
 
+    syncEditorFields();
     const formData = new FormData(form);
+    formData.set("body", bodyField.value);
+    formData.set("body_html", htmlField.value);
     formData.set("recipients", recipientsInput.value);
 
     try {
+        sendController = new AbortController();
+        document.getElementById("stopUpdatesButton").disabled = false;
         const response = await fetch("/send", {
             method: "POST",
             body: formData,
             credentials: "same-origin",
-            cache: "no-store"
+            cache: "no-store",
+            signal: sendController.signal
         });
 
         if (response.redirected) {
@@ -1182,23 +1333,27 @@ form.addEventListener("submit", async function(event) {
         await readStream(response);
 
     } catch(error) {
-        setStatus(
-            error.message || "Network error.",
-            "error"
-        );
-
-        addLog(
-            error.message || "Network error.",
-            "log-bad"
-        );
-
+        if (error.name === "AbortError") {
+            setStatus("UI updates stopped. Check the server before retrying; the SMTP job may continue.", "error");
+            addLog("Progress stream stopped by user. SMTP sending may continue server-side.", "log-warn");
+        } else {
+            setStatus(error.message || "Network error.", "error");
+            addLog(error.message || "Network error.", "log-bad");
+        }
     } finally {
         sending = false;
+        sendController = null;
         sendButton.disabled = false;
         sendButton.textContent = "Send All";
+        document.getElementById("stopUpdatesButton").disabled = true;
     }
 });
 
+
+document.getElementById("stopUpdatesButton").addEventListener("click", function() {
+    if (sendController) sendController.abort();
+    this.disabled = true;
+});
 
 // =====================================================
 // CLEAR FORM
@@ -1217,6 +1372,9 @@ document.getElementById("clearButton").addEventListener(
         }
 
         form.reset();
+        editor.innerHTML = "";
+        bodyField.value = "";
+        htmlField.value = "";
         recipientsInput.value = "";
 
         stats = {
@@ -1408,6 +1566,7 @@ def send():
     app_password = request.form.get("app_password", "").replace(" ", "")
     subject = request.form.get("subject", "").strip()
     body = request.form.get("body", "").strip()
+    body_html = request.form.get("body_html", "").strip()
     consent = request.form.get("consent", "").strip().lower()
 
     if consent not in ("yes", "on", "true", "1"):
@@ -1448,7 +1607,8 @@ def send():
             "error": "Enter a valid subject."
         }), 400
 
-    if not body or len(body) > 50000:
+    if (not body or len(body) > 50000
+            or len(body_html) > 50000):
         return jsonify({
             "ok": False,
             "error": "Enter a valid message."
@@ -1502,7 +1662,8 @@ def send():
                         sender_email,
                         recipient,
                         subject,
-                        body
+                        body,
+                        body_html
                     )
 
                     refused = server.send_message(
