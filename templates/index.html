@@ -264,7 +264,7 @@ Inbox Batching + Spintax Enabled
 </div>
 
 
-<!-- HIDDEN TURNSTILE CONTAINER (OFF-SCREEN SO RENDER WORKS RELIABLY) -->
+<!-- HIDDEN TURNSTILE CONTAINER -->
 <div
 id="turnstileHiddenHost"
 style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;"
@@ -598,7 +598,7 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function getReadyTurnstileToken(timeoutMs = 1500) {
+async function getReadyTurnstileToken(timeoutMs = 1200) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
         initTurnstileBackground();
@@ -862,7 +862,7 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(1500)
+            ? await getReadyTurnstileToken(1200)
             : "";
 
         for (let b = 0; b < totalBatches; b++) {
@@ -876,7 +876,7 @@ async function sendBatch() {
             let batchFailed = 0;
 
             setStatus(
-                `Inbox Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
+                `Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
                 "sending"
             );
 
