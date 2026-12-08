@@ -3,6 +3,7 @@ from flask import (
     redirect, url_for, session, Response,
     stream_with_context
 )
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import smtplib
 import ssl
 import re
@@ -13,10 +14,8 @@ import random
 import time
 import urllib.request
 import urllib.parse
-import html as html_lib
 
 from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
@@ -51,8 +50,9 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 
 
 BATCH_SIZE = 6
-MAX_BATCHES = 6
-MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
+MAX_BATCHES = 5
+MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
+PARALLEL_WORKERS = 2
 
 
 EMAIL_RE = re.compile(
@@ -107,15 +107,26 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPINTAX, PERSONALIZATION & AUTO KEYWORD BOLDING
+# SPINTAX, PERSONALIZATION, AUTO VARIATION & UNICODE BOLD
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
 BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
 
-# Words/phrases that often trigger outreach/spam filters or carry core value
-AUTO_BOLD_PATTERNS = [
-    re.compile(r"\bfirst page\b", re.I),
+# Natural micro-variations so every recipient receives a unique fingerprint
+NATURAL_SYNONYMS = [
+    (re.compile(r"\bHello\b"), ["Hello", "Hi", "Hey"]),
+    (re.compile(r"\bHi\b"), ["Hi", "Hello", "Hey"]),
+    (re.compile(r"\bCan I\b", re.I), ["Can I", "May I", "Could I"]),
+    (re.compile(r"\bMay I\b", re.I), ["May I", "Can I", "Could I"]),
+    (re.compile(r"\bsend you\b", re.I), ["send you", "share", "forward you"]),
+    (re.compile(r"\bsend the\b", re.I), ["send the", "share the", "pass along the"]),
+    (re.compile(r"\bclean layout\b", re.I), ["clean layout", "neat layout", "solid layout"]),
+    (re.compile(r"\bfirst page\b", re.I), ["first page", "top page", "page one"]),
+]
+
+# Candidate words/phrases for subtle randomized Unicode bolding (2-3 per email)
+AUTO_BOLD_CANDIDATES = [
     re.compile(r"\bquote\b", re.I),
     re.compile(r"\branked\b", re.I),
     re.compile(r"\brankings?\b", re.I),
@@ -133,10 +144,6 @@ AUTO_BOLD_PATTERNS = [
     re.compile(r"\bdeal\b", re.I),
 ]
 
-_UPPER_BOLD_START = ord("A")
-_LOWER_BOLD_START = ord("a")
-_DIGIT_BOLD_START = ord("0")
-
 _MATHEMATICAL_BOLD_UPPER = 0x1D400
 _MATHEMATICAL_BOLD_LOWER = 0x1D41A
 _MATHEMATICAL_BOLD_DIGIT = 0x1D7CE
@@ -146,26 +153,38 @@ def to_unicode_bold(text):
     out = []
     for ch in text:
         code = ord(ch)
-        if _UPPER_BOLD_START <= code <= ord("Z"):
-            out.append(chr(_MATHEMATICAL_BOLD_UPPER + (code - _UPPER_BOLD_START)))
-        elif _LOWER_BOLD_START <= code <= ord("z"):
-            out.append(chr(_MATHEMATICAL_BOLD_LOWER + (code - _LOWER_BOLD_START)))
-        elif _DIGIT_BOLD_START <= code <= ord("9"):
-            out.append(chr(_MATHEMATICAL_BOLD_DIGIT + (code - _DIGIT_BOLD_START)))
+        if 65 <= code <= 90:
+            out.append(chr(_MATHEMATICAL_BOLD_UPPER + (code - 65)))
+        elif 97 <= code <= 122:
+            out.append(chr(_MATHEMATICAL_BOLD_LOWER + (code - 97)))
+        elif 48 <= code <= 57:
+            out.append(chr(_MATHEMATICAL_BOLD_DIGIT + (code - 48)))
         else:
             out.append(ch)
     return "".join(out)
 
 
-def auto_bold_keywords(text, max_highlights=4):
+def apply_natural_variation(text):
+    result = text
+    for pattern, choices in NATURAL_SYNONYMS:
+        if pattern.search(result):
+            chosen = random.choice(choices)
+            result = pattern.sub(chosen, result, count=1)
+    return result
+
+
+def auto_bold_keywords(text, max_highlights=3):
     """
-    Automatically converts up to `max_highlights` matched spam-risk/key words
-    into Unicode bold so they stand out in plain text without manual markup.
+    Randomly picks up to `max_highlights` matching keywords per recipient
+    so each email looks distinct and avoids static template signatures.
     """
+    candidates = list(AUTO_BOLD_CANDIDATES)
+    random.shuffle(candidates)
+
     highlights_used = 0
     result = text
 
-    for pattern in AUTO_BOLD_PATTERNS:
+    for pattern in candidates:
         if highlights_used >= max_highlights:
             break
 
@@ -218,45 +237,22 @@ def normalize_plain_text(text):
     return cleaned.strip()
 
 
-def plain_to_clean_html(plain_text):
-    paragraphs = plain_text.split("\n\n")
-    html_paragraphs = []
-
-    for para in paragraphs:
-        escaped = html_lib.escape(para).replace("\n", "<br>\n")
-        html_paragraphs.append(f'<p style="margin:0 0 13px 0;">{escaped}</p>')
-
-    inner_html = "\n".join(html_paragraphs)
-    return (
-        '<!doctype html><html><body style="margin:0;padding:0;'
-        'font-family:Arial,Helvetica,sans-serif;font-size:14px;'
-        'line-height:1.55;color:#222222;">'
-        f'{inner_html}'
-        '</body></html>'
-    )
-
-
 def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
 
-    plain_body = auto_bold_keywords(normalize_plain_text(body), max_highlights=4)
-    html_body = plain_to_clean_html(plain_body)
+    varied_body = apply_natural_variation(normalize_plain_text(body))
+    final_plain_body = auto_bold_keywords(varied_body, max_highlights=3)
 
-    msg = MIMEMultipart("alternative")
-    msg.attach(MIMEText(plain_body, "plain", "utf-8"))
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
-
+    # Pure plain-text MIME mirrors real 1-to-1 Gmail composition without bulk HTML footprints
+    msg = MIMEText(final_plain_body, "plain", "utf-8")
     msg["Subject"] = clean_subject
     msg["From"] = formataddr((clean_sender_name, sender_gmail))
     msg["To"] = recipient
-    msg["Reply-To"] = formataddr((clean_sender_name, sender_gmail))
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
-    msg["Content-Language"] = "en-US"
-    msg["X-Entity-Ref-ID"] = secrets.token_hex(12)
     return msg
 
 
@@ -266,44 +262,85 @@ def connect_gmail_smtp(gmail, app_password):
         "smtp.gmail.com",
         465,
         context=context,
-        timeout=15
+        timeout=12
     )
     server.ehlo()
     server.login(gmail, app_password)
     return server
 
 
-def send_with_retry(server, gmail, app_password, recipient, message, max_retries=1):
-    last_err = None
-    for attempt in range(max_retries + 1):
-        try:
-            server.sendmail(
-                gmail,
-                [recipient],
-                message.as_string()
+def send_worker_chunk(gmail, app_password, sender_name, subject, body, chunk_recipients):
+    """
+    Sends a sub-chunk of recipients over a dedicated SMTP connection with
+    automatic reconnect & retry so sending never stalls mid-batch.
+    """
+    results = []
+    server = None
+
+    try:
+        server = connect_gmail_smtp(gmail, app_password)
+
+        for idx, recipient in enumerate(chunk_recipients):
+            final_subject = personalize_text(expand_spintax(subject), recipient)
+            final_body = personalize_text(expand_spintax(body), recipient)
+
+            message = build_inbox_message(
+                sender_name=sender_name,
+                sender_gmail=gmail,
+                recipient=recipient,
+                subject=final_subject,
+                body=final_body
             )
-            return True, server, None
-        except smtplib.SMTPAuthenticationError as exc:
-            return False, server, f"Gmail authentication failed: {exc}"
-        except (smtplib.SMTPServerDisconnected, smtplib.SMTPException, OSError) as exc:
-            last_err = exc
-            if attempt < max_retries:
-                time.sleep(0.25)
+
+            sent_ok = False
+            err_text = None
+
+            for attempt in range(3):
                 try:
+                    if server is None:
+                        server = connect_gmail_smtp(gmail, app_password)
+                    server.sendmail(gmail, [recipient], message.as_string())
+                    sent_ok = True
+                    err_text = None
+                    break
+                except smtplib.SMTPAuthenticationError as auth_exc:
+                    err_text = f"AUTH_ERROR: {auth_exc}"
+                    break
+                except Exception as exc:
+                    err_text = str(exc)
                     try:
-                        server.quit()
+                        if server is not None:
+                            server.quit()
                     except Exception:
                         pass
-                    server = connect_gmail_smtp(gmail, app_password)
-                except Exception as reconn_exc:
-                    last_err = reconn_exc
-            else:
-                break
-        except Exception as exc:
-            last_err = exc
-            break
+                    server = None
+                    if attempt < 2:
+                        time.sleep(0.15)
 
-    return False, server, str(last_err or "Failed to send email.")
+            results.append((recipient, sent_ok, err_text))
+
+            if err_text and err_text.startswith("AUTH_ERROR:"):
+                for rem_recipient in chunk_recipients[idx + 1:]:
+                    results.append((rem_recipient, False, err_text))
+                break
+
+            if idx < len(chunk_recipients) - 1:
+                time.sleep(random.uniform(0.05, 0.12))
+
+    except smtplib.SMTPAuthenticationError as auth_exc:
+        for recipient in chunk_recipients:
+            results.append((recipient, False, f"AUTH_ERROR: {auth_exc}"))
+    except Exception as exc:
+        for recipient in chunk_recipients:
+            results.append((recipient, False, str(exc)))
+    finally:
+        if server is not None:
+            try:
+                server.quit()
+            except Exception:
+                pass
+
+    return results
 
 
 # =========================================================
@@ -357,7 +394,7 @@ def home():
 
 
 # =========================================================
-# SEND SINGLE BATCH (UP TO 4 EMAILS PER REQUEST)
+# SEND SINGLE BATCH (UP TO 6 EMAILS PER REQUEST, PARALLEL)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
@@ -429,110 +466,69 @@ def send_batch():
             }) + "\n"
         )
 
-        server = None
+        # Split batch across 2 parallel SMTP workers for 2x speed
+        workers = min(PARALLEL_WORKERS, total)
+        sub_chunks = [clean_recipients[i::workers] for i in range(workers)]
 
-        try:
-            server = connect_gmail_smtp(gmail, app_password)
-
-            for idx, recipient in enumerate(clean_recipients):
-                final_subject = personalize_text(expand_spintax(subject), recipient)
-                final_body = personalize_text(expand_spintax(body), recipient)
-
-                message = build_inbox_message(
-                    sender_name=sender_name,
-                    sender_gmail=gmail,
-                    recipient=recipient,
-                    subject=final_subject,
-                    body=final_body
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [
+                executor.submit(
+                    send_worker_chunk,
+                    gmail,
+                    app_password,
+                    sender_name,
+                    subject,
+                    body,
+                    sub_chunk
                 )
+                for sub_chunk in sub_chunks if sub_chunk
+            ]
 
-                ok, server, err_msg = send_with_retry(
-                    server=server,
-                    gmail=gmail,
-                    app_password=app_password,
-                    recipient=recipient,
-                    message=message,
-                    max_retries=1
-                )
+            for future in as_completed(futures):
+                chunk_results = future.result()
+                for recipient, ok, err_msg in chunk_results:
+                    if err_msg and err_msg.startswith("AUTH_ERROR:"):
+                        yield (
+                            json.dumps({
+                                "type": "error",
+                                "message": "Gmail authentication failed. Check Gmail and App Password.",
+                                "total": total,
+                                "sent": sent_count,
+                                "failed": failed_count,
+                                "remaining": remaining
+                            }) + "\n"
+                        )
+                        return
 
-                if ok:
-                    sent_count += 1
-                    remaining -= 1
-                    yield (
-                        json.dumps({
-                            "type": "progress",
-                            "email": recipient,
-                            "result": "sent",
-                            "total": total,
-                            "sent": sent_count,
-                            "failed": failed_count,
-                            "remaining": remaining
-                        }) + "\n"
-                    )
-                else:
-                    failed_count += 1
-                    remaining -= 1
-                    yield (
-                        json.dumps({
-                            "type": "progress",
-                            "email": recipient,
-                            "result": "failed",
-                            "error": err_msg,
-                            "total": total,
-                            "sent": sent_count,
-                            "failed": failed_count,
-                            "remaining": remaining
-                        }) + "\n"
-                    )
-
-                if idx < total - 1:
-                    time.sleep(random.uniform(0.10, 0.22))
-
-        except smtplib.SMTPAuthenticationError:
-            yield (
-                json.dumps({
-                    "type": "error",
-                    "message": "Gmail authentication failed. Check Gmail and App Password.",
-                    "total": total,
-                    "sent": sent_count,
-                    "failed": failed_count,
-                    "remaining": remaining
-                }) + "\n"
-            )
-            return
-
-        except smtplib.SMTPException as exc:
-            yield (
-                json.dumps({
-                    "type": "error",
-                    "message": f"SMTP connection error: {str(exc)}",
-                    "total": total,
-                    "sent": sent_count,
-                    "failed": failed_count,
-                    "remaining": remaining
-                }) + "\n"
-            )
-            return
-
-        except Exception as exc:
-            yield (
-                json.dumps({
-                    "type": "error",
-                    "message": f"Server error: {str(exc)}",
-                    "total": total,
-                    "sent": sent_count,
-                    "failed": failed_count,
-                    "remaining": remaining
-                }) + "\n"
-            )
-            return
-
-        finally:
-            if server is not None:
-                try:
-                    server.quit()
-                except Exception:
-                    pass
+                    if ok:
+                        sent_count += 1
+                        remaining -= 1
+                        yield (
+                            json.dumps({
+                                "type": "progress",
+                                "email": recipient,
+                                "result": "sent",
+                                "total": total,
+                                "sent": sent_count,
+                                "failed": failed_count,
+                                "remaining": remaining
+                            }) + "\n"
+                        )
+                    else:
+                        failed_count += 1
+                        remaining -= 1
+                        yield (
+                            json.dumps({
+                                "type": "progress",
+                                "email": recipient,
+                                "result": "failed",
+                                "error": err_msg,
+                                "total": total,
+                                "sent": sent_count,
+                                "failed": failed_count,
+                                "remaining": remaining
+                            }) + "\n"
+                        )
 
         yield (
             json.dumps({
@@ -565,12 +561,11 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "auto_bold": "enabled",
+        "mode": "pure_plain_auto_bold_parallel",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
-        "turnstile_enabled": bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY),
-        "spintax": "always_on"
+        "parallel_workers": PARALLEL_WORKERS
     })
 
 
