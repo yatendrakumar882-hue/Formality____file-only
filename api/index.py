@@ -50,7 +50,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 4
+BATCH_SIZE = 6
 MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
@@ -115,7 +115,10 @@ BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
 
 SPAM_WORD_REPLACEMENTS = [
     (re.compile(r"\b100%\s*free\b", re.I), "helpful"),
-    (re.compile(r"\bfree\s+(?:audit|report|quote|trial|guide|consultation)\b", re.I), r"complimentary \1"),
+    (
+        re.compile(r"\bfree\s+(\b(?:audit|report|quote|trial|guide|consultation)\b)", re.I),
+        lambda m: f"complimentary {m.group(1)}"
+    ),
     (re.compile(r"\bfree\b", re.I), "helpful"),
     (re.compile(r"\bguaranteed?\b", re.I), "focused"),
     (re.compile(r"\burgent(?:ly)?\b", re.I), "timely"),
