@@ -107,10 +107,11 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPINTAX, PERSONALIZATION & CLEAN TEXT
+# SPINTAX, PERSONALIZATION & BOLD RICH TEXT FORMATTING
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
+BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
 
 
 def expand_spintax(text):
@@ -147,6 +148,36 @@ def normalize_plain_text(text):
     return cleaned.strip()
 
 
+def strip_bold_markers(text):
+    return BOLD_MD_RE.sub(r"\1", text)
+
+
+def plain_to_clean_html(text):
+    """
+    Converts plain text with **bold** markers into clean, lightweight,
+    conversational HTML (exact style like standard Gmail compose) so bold
+    words render crisply while keeping plain-text fallback intact.
+    """
+    normalized = normalize_plain_text(text)
+    paragraphs = normalized.split("\n\n")
+    html_paragraphs = []
+
+    for para in paragraphs:
+        escaped = html_lib.escape(para)
+        escaped = BOLD_MD_RE.sub(r"<strong>\1</strong>", escaped)
+        escaped = escaped.replace("\n", "<br>\n")
+        html_paragraphs.append(f'<p style="margin:0 0 14px 0;">{escaped}</p>')
+
+    inner_html = "\n".join(html_paragraphs)
+    return (
+        '<!doctype html><html><body style="margin:0;padding:0;'
+        'font-family:Arial,Helvetica,sans-serif;font-size:14px;'
+        'line-height:1.55;color:#222222;">'
+        f'{inner_html}'
+        '</body></html>'
+    )
+
+
 def html_to_plain_text(html_content):
     text = re.sub(r"<\s*style[^>]*>.*?<\s*/\s*style\s*>", "", html_content, flags=re.I | re.S)
     text = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", text, flags=re.I | re.S)
@@ -154,6 +185,7 @@ def html_to_plain_text(html_content):
     text = re.sub(r"</\s*(p|div|li|h[1-6]|tr)\s*>", "\n", text, flags=re.I)
     text = re.sub(r"<[^>]+>", "", text)
     text = html_lib.unescape(text)
+    text = strip_bold_markers(text)
     return normalize_plain_text(text) or "Hello,\n\nPlease view this message."
 
 
@@ -162,16 +194,24 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
 
+    has_bold_syntax = bool(BOLD_MD_RE.search(body))
+
     if is_html:
-        msg = MIMEMultipart("alternative")
         plain_fallback = html_to_plain_text(body)
-        part_plain = MIMEText(plain_fallback, "plain", "utf-8")
-        part_html = MIMEText(body.strip(), "html", "utf-8")
-        msg.attach(part_plain)
-        msg.attach(part_html)
+        html_version = BOLD_MD_RE.sub(r"<strong>\1</strong>", body.strip())
+    elif has_bold_syntax:
+        # Automatically send multipart/alternative so **bold** words render bold
+        plain_fallback = normalize_plain_text(strip_bold_markers(body))
+        html_version = plain_to_clean_html(body)
     else:
-        plain_body = normalize_plain_text(body)
-        msg = MIMEText(plain_body, "plain", "utf-8")
+        plain_fallback = normalize_plain_text(body)
+        html_version = plain_to_clean_html(body)
+
+    msg = MIMEMultipart("alternative")
+    part_plain = MIMEText(plain_fallback, "plain", "utf-8")
+    part_html = MIMEText(html_version, "html", "utf-8")
+    msg.attach(part_plain)
+    msg.attach(part_html)
 
     msg["Subject"] = clean_subject
     msg["From"] = formataddr((clean_sender_name, sender_gmail))
@@ -181,6 +221,7 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
     msg["Content-Language"] = "en-US"
+    msg["List-Unsubscribe"] = f"<mailto:{sender_gmail}?subject=unsubscribe>"
     return msg
 
 
