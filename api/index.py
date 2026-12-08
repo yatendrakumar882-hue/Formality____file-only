@@ -13,10 +13,8 @@ import random
 import time
 import urllib.request
 import urllib.parse
-import html as html_lib
 
 from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
@@ -50,7 +48,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 6
+BATCH_SIZE = 4
 MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
@@ -107,7 +105,7 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPINTAX, PERSONALIZATION, SPAM-WORD CLEANUP & FORMATTING
+# SPINTAX, PERSONALIZATION & PURE PLAIN TEXT
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
@@ -172,66 +170,20 @@ def personalize_text(text, recipient_email):
 
 
 def normalize_plain_text(text):
-    cleaned = text.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = BOLD_MD_RE.sub(r"\1", text)
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
     cleaned = re.sub(r"[ \t]+", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
 
 
-def strip_bold_markers(text):
-    return BOLD_MD_RE.sub(r"\1", text)
-
-
-def plain_to_clean_html(text):
-    normalized = normalize_plain_text(text)
-    paragraphs = normalized.split("\n\n")
-    html_paragraphs = []
-
-    for para in paragraphs:
-        escaped = html_lib.escape(para)
-        escaped = BOLD_MD_RE.sub(r"<strong>\1</strong>", escaped)
-        escaped = escaped.replace("\n", "<br>\n")
-        html_paragraphs.append(f'<p style="margin:0 0 13px 0;">{escaped}</p>')
-
-    inner_html = "\n".join(html_paragraphs)
-    return (
-        '<!doctype html><html><body style="margin:0;padding:0;'
-        'font-family:Arial,Helvetica,sans-serif;font-size:14px;'
-        'line-height:1.55;color:#222222;">'
-        f'{inner_html}'
-        '</body></html>'
-    )
-
-
-def html_to_plain_text(html_content):
-    text = re.sub(r"<\s*style[^>]*>.*?<\s*/\s*style\s*>", "", html_content, flags=re.I | re.S)
-    text = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", text, flags=re.I | re.S)
-    text = re.sub(r"<\s*br\s*/?>", "\n", text, flags=re.I)
-    text = re.sub(r"</\s*(p|div|li|h[1-6]|tr)\s*>", "\n", text, flags=re.I)
-    text = re.sub(r"<[^>]+>", "", text)
-    text = html_lib.unescape(text)
-    text = strip_bold_markers(text)
-    return normalize_plain_text(text) or "Hello,\n\nPlease view this message."
-
-
-def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_html):
+def build_plain_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
+    plain_body = normalize_plain_text(body)
 
-    if is_html:
-        plain_fallback = html_to_plain_text(body)
-        html_version = BOLD_MD_RE.sub(r"<strong>\1</strong>", body.strip())
-    else:
-        plain_fallback = normalize_plain_text(strip_bold_markers(body))
-        html_version = plain_to_clean_html(body)
-
-    msg = MIMEMultipart("alternative")
-    part_plain = MIMEText(plain_fallback, "plain", "utf-8")
-    part_html = MIMEText(html_version, "html", "utf-8")
-    msg.attach(part_plain)
-    msg.attach(part_html)
-
+    msg = MIMEText(plain_body, "plain", "utf-8")
     msg["Subject"] = clean_subject
     msg["From"] = formataddr((clean_sender_name, sender_gmail))
     msg["To"] = recipient
@@ -359,7 +311,6 @@ def send_batch():
     app_password = str(data.get("app_password", "")).replace(" ", "").strip()
     subject = str(data.get("subject", "")).strip()
     body = str(data.get("body", ""))
-    is_html = bool(data.get("is_html", False))
     recipients = data.get("recipients", [])
     turnstile_token = str(data.get("turnstile_token", "")).strip()
     skip_turnstile = bool(data.get("skip_turnstile", False))
@@ -427,13 +378,12 @@ def send_batch():
                     personalize_text(expand_spintax(body), recipient)
                 )
 
-                message = build_inbox_message(
+                message = build_plain_message(
                     sender_name=sender_name,
                     sender_gmail=gmail,
                     recipient=recipient,
                     subject=final_subject,
-                    body=final_body,
-                    is_html=is_html
+                    body=final_body
                 )
 
                 ok, server, err_msg = send_with_retry(
@@ -555,6 +505,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
+        "mode": "plain_text",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
