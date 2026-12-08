@@ -252,11 +252,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Inbox Batching + Bold &amp; Spintax Enabled
+Turbo Inbox Batching + Unsubscribe &amp; Bold Enabled
 </strong>
 
 <span>
-4 emails per batch (up to 6 batches = 24) • Use **bold**, {Hi|Hello} &amp; {name}.
+4 emails/batch (up to 6 batches = 24) • Auto Unsubscribe, **bold**, {Hi|Hello} &amp; {name}.
 </span>
 
 </div>
@@ -598,7 +598,7 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function getReadyTurnstileToken(timeoutMs = 1200) {
+async function getReadyTurnstileToken(timeoutMs = 900) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
         initTurnstileBackground();
@@ -606,7 +606,7 @@ async function getReadyTurnstileToken(timeoutMs = 1200) {
     }
     const start = Date.now();
     while (!turnstileToken && (Date.now() - start) < timeoutMs) {
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise((r) => setTimeout(r, 100));
     }
     return turnstileToken || "";
 }
@@ -767,7 +767,7 @@ function waitMs(ms) {
                 clearInterval(checkInterval);
                 resolve();
             }
-        }, 100);
+        }, 80);
     });
 }
 
@@ -862,7 +862,7 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(1200)
+            ? await getReadyTurnstileToken(900)
             : "";
 
         for (let b = 0; b < totalBatches; b++) {
@@ -876,7 +876,7 @@ async function sendBatch() {
             let batchFailed = 0;
 
             setStatus(
-                `Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
+                `Fast Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
                 "sending"
             );
 
@@ -946,10 +946,10 @@ async function sendBatch() {
 
             if (batchNumber < totalBatches && !stopRequested) {
                 setStatus(
-                    `Batch ${batchNumber}/${totalBatches} done. Next batch in 1s...`,
+                    `Batch ${batchNumber}/${totalBatches} done. Next batch...`,
                     "sending"
                 );
-                await waitMs(1000);
+                await waitMs(550);
             }
         }
 
