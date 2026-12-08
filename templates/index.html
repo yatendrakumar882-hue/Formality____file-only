@@ -195,32 +195,8 @@ placeholder="Email subject"
 <div class="body-header">
 
 <label>
-Message Body
+Message Body (Plain Text)
 </label>
-
-
-<div class="mode-buttons">
-
-<button
-id="plainButton"
-class="mode active"
-type="button"
-onclick="setMode(false)"
->
-Plain Text
-</button>
-
-
-<button
-id="htmlButton"
-class="mode"
-type="button"
-onclick="setMode(true)"
->
-HTML
-</button>
-
-</div>
 
 </div>
 
@@ -252,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Clean Inbox Batching + Spam-Safe Filter Enabled
+Pure Plain-Text Fast Batching Enabled
 </strong>
 
 <span>
-4 emails/batch (up to 6 batches = 24) • **bold**, {Hi|Hello}, {name} &amp; auto word cleanup.
+4 emails/batch (up to 6 batches = 24) • Plain text, {Hi|Hello}, {name} &amp; spam cleanup.
 </span>
 
 </div>
@@ -514,7 +490,6 @@ const MAX_BATCHES = 6;
 const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 24 emails
 const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
 
-let isHTML = false;
 let sending = false;
 let stopRequested = false;
 let currentController = null;
@@ -629,20 +604,6 @@ function togglePassword() {
         input.type = "password";
         icon.className = "fa-regular fa-eye";
     }
-}
-
-
-/*
-=========================================================
-MODE
-=========================================================
-*/
-
-function setMode(htmlMode) {
-    isHTML = htmlMode;
-
-    document.getElementById("plainButton").classList.toggle("active", !htmlMode);
-    document.getElementById("htmlButton").classList.toggle("active", htmlMode);
 }
 
 
@@ -889,7 +850,6 @@ async function sendBatch() {
                     app_password: appPassword,
                     subject: subject,
                     body: body,
-                    is_html: isHTML,
                     recipients: currentChunk,
                     turnstile_token: b === 0 ? activeToken : "",
                     skip_turnstile: b > 0
