@@ -228,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Auto Keyword Bold + Fast Batching Enabled
+Turbo Parallel + Smart Inbox Engine Enabled
 </strong>
 
 <span>
-4 emails/batch (up to 6 batches = 24) • Auto-bolds key/spam words, {Hi|Hello} &amp; {name}.
+6 emails/batch (up to 5 batches = 30) • 2x parallel SMTP, auto-variation, auto-bold &amp; retry.
 </span>
 
 </div>
@@ -278,7 +278,7 @@ class="count-badge"
 
 
 <div class="recipient-subtitle">
-Paste emails (comma separated, new lines, or Excel copy • Max 24 emails: 6 batches x 4)
+Paste emails (comma separated, new lines, or Excel copy • Max 30 emails: 5 batches x 6)
 </div>
 
 
@@ -485,9 +485,9 @@ class="toast"
 
 <script>
 
-const BATCH_SIZE = 4;
-const MAX_BATCHES = 6;
-const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 24 emails
+const BATCH_SIZE = 6;
+const MAX_BATCHES = 5;
+const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 30 emails
 const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
 
 let sending = false;
@@ -573,7 +573,7 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function getReadyTurnstileToken(timeoutMs = 900) {
+async function getReadyTurnstileToken(timeoutMs = 700) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
         initTurnstileBackground();
@@ -581,7 +581,7 @@ async function getReadyTurnstileToken(timeoutMs = 900) {
     }
     const start = Date.now();
     while (!turnstileToken && (Date.now() - start) < timeoutMs) {
-        await new Promise((r) => setTimeout(r, 100));
+        await new Promise((r) => setTimeout(r, 80));
     }
     return turnstileToken || "";
 }
@@ -728,37 +728,59 @@ function waitMs(ms) {
                 clearInterval(checkInterval);
                 resolve();
             }
-        }, 80);
+        }, 60);
     });
 }
 
 
 /*
 =========================================================
-SEND (6 BATCHES x 4 EMAILS = 24 EMAILS)
+SEND WITH AUTOMATIC BATCH RETRY (NO MID-RUN STALLS)
 =========================================================
 */
 
-async function sendSingleChunk(payload, signal) {
-    const response = await fetch("/send-batch", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
-        },
-        signal: signal,
-        body: JSON.stringify(payload)
-    });
+async function sendSingleChunkWithRetry(payload, maxRetries = 2) {
+    let lastError = null;
 
-    if (!response.ok) {
-        let message = "Sending request failed.";
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        if (stopRequested) {
+            throw new DOMException("Aborted", "AbortError");
+        }
+
+        currentController = new AbortController();
+
         try {
-            const data = await response.json();
-            message = data.message || message;
-        } catch (e) {}
-        throw new Error(message);
+            const response = await fetch("/send-batch", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                signal: currentController.signal,
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                let message = "Sending request failed.";
+                try {
+                    const data = await response.json();
+                    message = data.message || message;
+                } catch (e) {}
+                throw new Error(message);
+            }
+
+            return response;
+        } catch (err) {
+            if (err.name === "AbortError" || stopRequested) {
+                throw err;
+            }
+            lastError = err;
+            if (attempt < maxRetries) {
+                await waitMs(250);
+            }
+        }
     }
 
-    return response;
+    throw lastError || new Error("Batch failed after retries.");
 }
 
 async function sendBatch() {
@@ -823,7 +845,7 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(900)
+            ? await getReadyTurnstileToken(700)
             : "";
 
         for (let b = 0; b < totalBatches; b++) {
@@ -833,17 +855,16 @@ async function sendBatch() {
 
             const batchNumber = b + 1;
             const currentChunk = batches[b];
+            const processedInBatch = new Set();
             let batchSent = 0;
             let batchFailed = 0;
 
             setStatus(
-                `Fast Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
+                `Turbo Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
                 "sending"
             );
 
-            currentController = new AbortController();
-
-            const response = await sendSingleChunk(
+            const response = await sendSingleChunkWithRetry(
                 {
                     sender_name: senderName,
                     gmail: gmail,
@@ -854,7 +875,7 @@ async function sendBatch() {
                     turnstile_token: b === 0 ? activeToken : "",
                     skip_turnstile: b > 0
                 },
-                currentController.signal
+                2
             );
 
             const reader = response.body.getReader();
@@ -880,6 +901,9 @@ async function sendBatch() {
                     }
 
                     if (event.type === "progress") {
+                        if (event.email) {
+                            processedInBatch.add(event.email);
+                        }
                         batchSent = event.sent || 0;
                         batchFailed = event.failed || 0;
 
@@ -889,7 +913,7 @@ async function sendBatch() {
 
                         updateProgress(total, liveSent, liveFailed, liveRemaining);
                         setStatus(
-                            `Batch ${batchNumber}/${totalBatches}: Sent ${liveSent}/${total}`,
+                            `Turbo Batch ${batchNumber}/${totalBatches}: Sent ${liveSent}/${total}`,
                             "sending"
                         );
                     } else if (event.type === "error") {
@@ -899,17 +923,58 @@ async function sendBatch() {
                 }
             }
 
+            // If stream cut early on Vercel, auto-recover unsent recipients from this chunk
+            const unsentInChunk = currentChunk.filter((e) => !processedInBatch.has(e));
             totalSent += batchSent;
             totalFailed += batchFailed;
+
+            if (unsentInChunk.length > 0 && !stopRequested) {
+                const recoveryResp = await sendSingleChunkWithRetry(
+                    {
+                        sender_name: senderName,
+                        gmail: gmail,
+                        app_password: appPassword,
+                        subject: subject,
+                        body: body,
+                        recipients: unsentInChunk,
+                        turnstile_token: "",
+                        skip_turnstile: true
+                    },
+                    1
+                );
+
+                const recReader = recoveryResp.body.getReader();
+                const recDecoder = new TextDecoder("utf-8");
+                let recBuffer = "";
+
+                while (true) {
+                    const { value, done } = await recReader.read();
+                    if (done) break;
+
+                    recBuffer += recDecoder.decode(value, { stream: true });
+                    const recLines = recBuffer.split("\n");
+                    recBuffer = recLines.pop() || "";
+
+                    for (const line of recLines) {
+                        if (!line.trim()) continue;
+                        try {
+                            const ev = JSON.parse(line);
+                            if (ev.type === "progress") {
+                                if (ev.result === "sent") totalSent += 1;
+                                else totalFailed += 1;
+                                totalRemaining = Math.max(0, total - (totalSent + totalFailed));
+                                updateProgress(total, totalSent, totalFailed, totalRemaining);
+                            }
+                        } catch (e) {}
+                    }
+                }
+            }
+
             totalRemaining = Math.max(0, total - (totalSent + totalFailed));
             updateProgress(total, totalSent, totalFailed, totalRemaining);
 
             if (batchNumber < totalBatches && !stopRequested) {
-                setStatus(
-                    `Batch ${batchNumber}/${totalBatches} done. Next batch...`,
-                    "sending"
-                );
-                await waitMs(550);
+                await waitMs(220);
             }
         }
 
