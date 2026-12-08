@@ -50,7 +50,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 6
+BATCH_SIZE = 4
 MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
@@ -107,11 +107,38 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPINTAX, PERSONALIZATION & CLEAN RICH TEXT
+# SPINTAX, PERSONALIZATION, SPAM-WORD CLEANUP & FORMATTING
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
 BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
+
+SPAM_WORD_REPLACEMENTS = [
+    (re.compile(r"\b100%\s*free\b", re.I), "helpful"),
+    (re.compile(r"\bfree\s+(?:audit|report|quote|trial|guide|consultation)\b", re.I), r"complimentary \1"),
+    (re.compile(r"\bfree\b", re.I), "helpful"),
+    (re.compile(r"\bguaranteed?\b", re.I), "focused"),
+    (re.compile(r"\burgent(?:ly)?\b", re.I), "timely"),
+    (re.compile(r"\bact\s+now\b", re.I), "when convenient"),
+    (re.compile(r"\blimited[\s-]+time\b", re.I), "current"),
+    (re.compile(r"\bclick\s+here\b", re.I), "reply here"),
+    (re.compile(r"\bbuy\s+now\b", re.I), "check details"),
+    (re.compile(r"\bspecial\s+offer\b", re.I), "helpful note"),
+    (re.compile(r"\bdiscount(?:ed)?\b", re.I), "preferred"),
+    (re.compile(r"\bwinner?\b", re.I), "selected"),
+    (re.compile(r"\brisk[\s-]+free\b", re.I), "low-friction"),
+    (re.compile(r"\bmake\s+money\b", re.I), "grow revenue"),
+    (re.compile(r"\bcash\s+bonus\b", re.I), "extra value"),
+    (re.compile(r"!{2,}", re.I), "!"),
+    (re.compile(r"\?{2,}", re.I), "?"),
+]
+
+
+def sanitize_spam_triggers(text):
+    cleaned = text
+    for pattern, replacement in SPAM_WORD_REPLACEMENTS:
+        cleaned = pattern.sub(replacement, cleaned)
+    return cleaned
 
 
 def expand_spintax(text):
@@ -210,6 +237,7 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
     msg["Content-Language"] = "en-US"
+    msg["X-Entity-Ref-ID"] = secrets.token_hex(12)
     return msg
 
 
@@ -389,8 +417,12 @@ def send_batch():
             server = connect_gmail_smtp(gmail, app_password)
 
             for idx, recipient in enumerate(clean_recipients):
-                final_subject = personalize_text(expand_spintax(subject), recipient)
-                final_body = personalize_text(expand_spintax(body), recipient)
+                final_subject = sanitize_spam_triggers(
+                    personalize_text(expand_spintax(subject), recipient)
+                )
+                final_body = sanitize_spam_triggers(
+                    personalize_text(expand_spintax(body), recipient)
+                )
 
                 message = build_inbox_message(
                     sender_name=sender_name,
