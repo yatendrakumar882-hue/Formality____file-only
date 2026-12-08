@@ -50,8 +50,8 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 8
-MAX_BATCHES = 4
+BATCH_SIZE = 6
+MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
 
@@ -107,7 +107,7 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPINTAX, PERSONALIZATION & BOLD RICH TEXT FORMATTING
+# SPINTAX, PERSONALIZATION & CLEAN RICH TEXT
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
@@ -152,22 +152,7 @@ def strip_bold_markers(text):
     return BOLD_MD_RE.sub(r"\1", text)
 
 
-def build_unsubscribe_mailto(sender_gmail, recipient_email):
-    query = urllib.parse.urlencode({
-        "subject": f"Unsubscribe {recipient_email}",
-        "body": f"Please unsubscribe {recipient_email} from future emails."
-    })
-    return f"mailto:{sender_gmail}?{query}"
-
-
-def append_plain_unsubscribe(plain_text, unsub_link):
-    base = normalize_plain_text(plain_text)
-    if "unsubscribe" in base.lower():
-        return base
-    return f"{base}\n\nUnsubscribe: {unsub_link}"
-
-
-def plain_to_clean_html(text, unsub_link):
+def plain_to_clean_html(text):
     normalized = normalize_plain_text(text)
     paragraphs = normalized.split("\n\n")
     html_paragraphs = []
@@ -178,14 +163,6 @@ def plain_to_clean_html(text, unsub_link):
         escaped = escaped.replace("\n", "<br>\n")
         html_paragraphs.append(f'<p style="margin:0 0 13px 0;">{escaped}</p>')
 
-    if "unsubscribe" not in normalized.lower():
-        safe_link = html_lib.escape(unsub_link, quote=True)
-        html_paragraphs.append(
-            f'<p style="margin:18px 0 0 0;font-size:12px;color:#666666;">'
-            f'<a href="{safe_link}" style="color:#666666;text-decoration:underline;">Unsubscribe</a>'
-            f'</p>'
-        )
-
     inner_html = "\n".join(html_paragraphs)
     return (
         '<!doctype html><html><body style="margin:0;padding:0;'
@@ -194,22 +171,6 @@ def plain_to_clean_html(text, unsub_link):
         f'{inner_html}'
         '</body></html>'
     )
-
-
-def append_html_unsubscribe(html_content, unsub_link):
-    cleaned_html = BOLD_MD_RE.sub(r"<strong>\1</strong>", html_content.strip())
-    if "unsubscribe" in cleaned_html.lower():
-        return cleaned_html
-    safe_link = html_lib.escape(unsub_link, quote=True)
-    footer_block = (
-        f'<p style="margin:18px 0 0 0;font-family:Arial,Helvetica,sans-serif;'
-        f'font-size:12px;color:#666666;">'
-        f'<a href="{safe_link}" style="color:#666666;text-decoration:underline;">Unsubscribe</a>'
-        f'</p>'
-    )
-    if re.search(r"</\s*body\s*>", cleaned_html, flags=re.I):
-        return re.sub(r"</\s*body\s*>", f"{footer_block}</body>", cleaned_html, count=1, flags=re.I)
-    return f"{cleaned_html}\n{footer_block}"
 
 
 def html_to_plain_text(html_content):
@@ -227,16 +188,13 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
-    unsub_link = build_unsubscribe_mailto(sender_gmail, recipient)
 
     if is_html:
-        raw_plain = html_to_plain_text(body)
-        plain_fallback = append_plain_unsubscribe(raw_plain, unsub_link)
-        html_version = append_html_unsubscribe(body, unsub_link)
+        plain_fallback = html_to_plain_text(body)
+        html_version = BOLD_MD_RE.sub(r"<strong>\1</strong>", body.strip())
     else:
-        raw_plain = normalize_plain_text(strip_bold_markers(body))
-        plain_fallback = append_plain_unsubscribe(raw_plain, unsub_link)
-        html_version = plain_to_clean_html(body, unsub_link)
+        plain_fallback = normalize_plain_text(strip_bold_markers(body))
+        html_version = plain_to_clean_html(body)
 
     msg = MIMEMultipart("alternative")
     part_plain = MIMEText(plain_fallback, "plain", "utf-8")
@@ -252,8 +210,6 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
     msg["Content-Language"] = "en-US"
-    msg["List-Unsubscribe"] = f"<{unsub_link}>"
-    msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     return msg
 
 
