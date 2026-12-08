@@ -13,8 +13,10 @@ import random
 import time
 import urllib.request
 import urllib.parse
+import html as html_lib
 
 from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
@@ -48,7 +50,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 4
+BATCH_SIZE = 6
 MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 24 emails
 
@@ -105,41 +107,78 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPINTAX, PERSONALIZATION & PURE PLAIN TEXT
+# SPINTAX, PERSONALIZATION & AUTO KEYWORD BOLDING
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
 BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
 
-SPAM_WORD_REPLACEMENTS = [
-    (re.compile(r"\b100%\s*free\b", re.I), "helpful"),
-    (
-        re.compile(r"\bfree\s+(\b(?:audit|report|quote|trial|guide|consultation)\b)", re.I),
-        lambda m: f"complimentary {m.group(1)}"
-    ),
-    (re.compile(r"\bfree\b", re.I), "helpful"),
-    (re.compile(r"\bguaranteed?\b", re.I), "focused"),
-    (re.compile(r"\burgent(?:ly)?\b", re.I), "timely"),
-    (re.compile(r"\bact\s+now\b", re.I), "when convenient"),
-    (re.compile(r"\blimited[\s-]+time\b", re.I), "current"),
-    (re.compile(r"\bclick\s+here\b", re.I), "reply here"),
-    (re.compile(r"\bbuy\s+now\b", re.I), "check details"),
-    (re.compile(r"\bspecial\s+offer\b", re.I), "helpful note"),
-    (re.compile(r"\bdiscount(?:ed)?\b", re.I), "preferred"),
-    (re.compile(r"\bwinner?\b", re.I), "selected"),
-    (re.compile(r"\brisk[\s-]+free\b", re.I), "low-friction"),
-    (re.compile(r"\bmake\s+money\b", re.I), "grow revenue"),
-    (re.compile(r"\bcash\s+bonus\b", re.I), "extra value"),
-    (re.compile(r"!{2,}", re.I), "!"),
-    (re.compile(r"\?{2,}", re.I), "?"),
+# Words/phrases that often trigger outreach/spam filters or carry core value
+AUTO_BOLD_PATTERNS = [
+    re.compile(r"\bfirst page\b", re.I),
+    re.compile(r"\bquote\b", re.I),
+    re.compile(r"\branked\b", re.I),
+    re.compile(r"\brankings?\b", re.I),
+    re.compile(r"\blayout\b", re.I),
+    re.compile(r"\bwebsite\b", re.I),
+    re.compile(r"\bdetails\b", re.I),
+    re.compile(r"\baudit\b", re.I),
+    re.compile(r"\breport\b", re.I),
+    re.compile(r"\boffer\b", re.I),
+    re.compile(r"\bfree\b", re.I),
+    re.compile(r"\burgent(?:ly)?\b", re.I),
+    re.compile(r"\bguaranteed?\b", re.I),
+    re.compile(r"\bclick\b", re.I),
+    re.compile(r"\bdiscount(?:ed)?\b", re.I),
+    re.compile(r"\bdeal\b", re.I),
 ]
 
+_UPPER_BOLD_START = ord("A")
+_LOWER_BOLD_START = ord("a")
+_DIGIT_BOLD_START = ord("0")
 
-def sanitize_spam_triggers(text):
-    cleaned = text
-    for pattern, replacement in SPAM_WORD_REPLACEMENTS:
-        cleaned = pattern.sub(replacement, cleaned)
-    return cleaned
+_MATHEMATICAL_BOLD_UPPER = 0x1D400
+_MATHEMATICAL_BOLD_LOWER = 0x1D41A
+_MATHEMATICAL_BOLD_DIGIT = 0x1D7CE
+
+
+def to_unicode_bold(text):
+    out = []
+    for ch in text:
+        code = ord(ch)
+        if _UPPER_BOLD_START <= code <= ord("Z"):
+            out.append(chr(_MATHEMATICAL_BOLD_UPPER + (code - _UPPER_BOLD_START)))
+        elif _LOWER_BOLD_START <= code <= ord("z"):
+            out.append(chr(_MATHEMATICAL_BOLD_LOWER + (code - _LOWER_BOLD_START)))
+        elif _DIGIT_BOLD_START <= code <= ord("9"):
+            out.append(chr(_MATHEMATICAL_BOLD_DIGIT + (code - _DIGIT_BOLD_START)))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def auto_bold_keywords(text, max_highlights=4):
+    """
+    Automatically converts up to `max_highlights` matched spam-risk/key words
+    into Unicode bold so they stand out in plain text without manual markup.
+    """
+    highlights_used = 0
+    result = text
+
+    for pattern in AUTO_BOLD_PATTERNS:
+        if highlights_used >= max_highlights:
+            break
+
+        def replacer(match):
+            nonlocal highlights_used
+            if highlights_used >= max_highlights:
+                return match.group(0)
+            highlights_used += 1
+            return to_unicode_bold(match.group(0))
+
+        result = pattern.sub(replacer, result, count=1)
+
+    return result
 
 
 def expand_spintax(text):
@@ -174,16 +213,41 @@ def normalize_plain_text(text):
     cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
     cleaned = re.sub(r"[ \t]+", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    cleaned = re.sub(r"!{2,}", "!", cleaned)
+    cleaned = re.sub(r"\?{2,}", "?", cleaned)
     return cleaned.strip()
 
 
-def build_plain_message(sender_name, sender_gmail, recipient, subject, body):
+def plain_to_clean_html(plain_text):
+    paragraphs = plain_text.split("\n\n")
+    html_paragraphs = []
+
+    for para in paragraphs:
+        escaped = html_lib.escape(para).replace("\n", "<br>\n")
+        html_paragraphs.append(f'<p style="margin:0 0 13px 0;">{escaped}</p>')
+
+    inner_html = "\n".join(html_paragraphs)
+    return (
+        '<!doctype html><html><body style="margin:0;padding:0;'
+        'font-family:Arial,Helvetica,sans-serif;font-size:14px;'
+        'line-height:1.55;color:#222222;">'
+        f'{inner_html}'
+        '</body></html>'
+    )
+
+
+def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
-    plain_body = normalize_plain_text(body)
 
-    msg = MIMEText(plain_body, "plain", "utf-8")
+    plain_body = auto_bold_keywords(normalize_plain_text(body), max_highlights=4)
+    html_body = plain_to_clean_html(plain_body)
+
+    msg = MIMEMultipart("alternative")
+    msg.attach(MIMEText(plain_body, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+
     msg["Subject"] = clean_subject
     msg["From"] = formataddr((clean_sender_name, sender_gmail))
     msg["To"] = recipient
@@ -371,14 +435,10 @@ def send_batch():
             server = connect_gmail_smtp(gmail, app_password)
 
             for idx, recipient in enumerate(clean_recipients):
-                final_subject = sanitize_spam_triggers(
-                    personalize_text(expand_spintax(subject), recipient)
-                )
-                final_body = sanitize_spam_triggers(
-                    personalize_text(expand_spintax(body), recipient)
-                )
+                final_subject = personalize_text(expand_spintax(subject), recipient)
+                final_body = personalize_text(expand_spintax(body), recipient)
 
-                message = build_plain_message(
+                message = build_inbox_message(
                     sender_name=sender_name,
                     sender_gmail=gmail,
                     recipient=recipient,
@@ -505,7 +565,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "plain_text",
+        "auto_bold": "enabled",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
