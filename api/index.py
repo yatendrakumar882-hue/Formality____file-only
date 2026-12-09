@@ -107,11 +107,11 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# EXACT TEMPLATE PRESERVATION (CLEAN PLAIN TEXT, NO REF CODE)
+# EXACT PASTED MESSAGE BUILDER (ZERO WORD CHANGE)
 # =========================================================
 
 def normalize_line_endings(text):
-    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
@@ -427,7 +427,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "exact_plain_text_parallel",
+        "mode": "exact_pasted_plain_text",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
