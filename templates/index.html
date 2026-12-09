@@ -198,30 +198,6 @@ placeholder="Email subject"
 Message Body
 </label>
 
-
-<div class="mode-buttons">
-
-<button
-id="plainButton"
-class="mode active"
-type="button"
-onclick="setMode(false)"
->
-Plain Text
-</button>
-
-
-<button
-id="htmlButton"
-class="mode"
-type="button"
-onclick="setMode(true)"
->
-HTML
-</button>
-
-</div>
-
 </div>
 
 
@@ -252,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Exact Template + Unique Reference Code Enabled
+Clean Plain Text + Unique Reference Code Enabled
 </strong>
 
 <span>
-6 emails/batch (up to 5 batches = 30) • Zero word changes + auto Reference: #REF-XXXXXXXX per email.
+6 emails/batch (up to 5 batches = 30) • Exact words kept + auto Reference: #REF-XXXXXXXX per email.
 </span>
 
 </div>
@@ -514,7 +490,6 @@ const MAX_BATCHES = 5;
 const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 30 emails
 const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
 
-let isHTML = false;
 let sending = false;
 let stopRequested = false;
 let currentController = null;
@@ -629,20 +604,6 @@ function togglePassword() {
         input.type = "password";
         icon.className = "fa-regular fa-eye";
     }
-}
-
-
-/*
-=========================================================
-MODE (PLAIN TEXT vs HTML STYLE)
-=========================================================
-*/
-
-function setMode(htmlMode) {
-    isHTML = htmlMode;
-
-    document.getElementById("plainButton").classList.toggle("active", !htmlMode);
-    document.getElementById("htmlButton").classList.toggle("active", htmlMode);
 }
 
 
@@ -910,7 +871,6 @@ async function sendBatch() {
                     app_password: appPassword,
                     subject: subject,
                     body: body,
-                    is_html: isHTML,
                     recipients: currentChunk,
                     turnstile_token: b === 0 ? activeToken : "",
                     skip_turnstile: b > 0
@@ -975,7 +935,6 @@ async function sendBatch() {
                         app_password: appPassword,
                         subject: subject,
                         body: body,
-                        is_html: isHTML,
                         recipients: unsentInChunk,
                         turnstile_token: "",
                         skip_turnstile: true
