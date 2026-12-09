@@ -35,16 +35,6 @@ defer
 ></script>
 {% endif %}
 
-<style>
-#messageBody {
-    font-family: "Cascadia Code", Consolas, "Courier New", monospace;
-    font-size: 13.5px;
-    line-height: 1.55;
-    letter-spacing: 0.01em;
-    color: #111827;
-}
-</style>
-
 </head>
 
 
@@ -238,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Clean Styled Inbox Delivery + Exact Words Kept
+Simple &amp; Clean Plain-Text Engine
 </strong>
 
 <span>
-6 emails/batch (up to 5 batches = 30) • Zero word changes + clean styled email &amp; 2x parallel speed.
+6 emails/batch (up to 5 batches = 30) • Bilkul simple plain text, zero modification &amp; fast delivery.
 </span>
 
 </div>
@@ -785,7 +775,7 @@ async function sendSingleChunkWithRetry(payload, maxRetries = 2) {
             }
             lastError = err;
             if (attempt < maxRetries) {
-                await waitMs(250);
+                await waitMs(150);
             }
         }
     }
@@ -870,7 +860,7 @@ async function sendBatch() {
             let batchFailed = 0;
 
             setStatus(
-                `Turbo Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
+                `Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
                 "sending"
             );
 
@@ -923,7 +913,7 @@ async function sendBatch() {
 
                         updateProgress(total, liveSent, liveFailed, liveRemaining);
                         setStatus(
-                            `Turbo Batch ${batchNumber}/${totalBatches}: Sent ${liveSent}/${total}`,
+                            `Batch ${batchNumber}/${totalBatches}: Sent ${liveSent}/${total}`,
                             "sending"
                         );
                     } else if (event.type === "error") {
@@ -983,7 +973,7 @@ async function sendBatch() {
             updateProgress(total, totalSent, totalFailed, totalRemaining);
 
             if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(220);
+                await waitMs(120);
             }
         }
 
