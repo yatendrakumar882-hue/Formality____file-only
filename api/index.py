@@ -52,7 +52,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 BATCH_SIZE = 6
 MAX_BATCHES = 5
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PARALLEL_WORKERS = 2
+PARALLEL_WORKERS = 3
 
 
 EMAIL_RE = re.compile(
@@ -107,12 +107,8 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# EXACT TEMPLATE + UNIQUE REFERENCE CODE (CLEAN PLAIN TEXT)
+# EXACT TEMPLATE PRESERVATION (CLEAN PLAIN TEXT, NO REF CODE)
 # =========================================================
-
-def generate_ref_code():
-    return f"Reference: #REF-{secrets.token_hex(4).upper()}"
-
 
 def normalize_line_endings(text):
     return text.replace("\r\n", "\n").replace("\r", "\n").strip()
@@ -123,11 +119,8 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
     exact_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     exact_body = normalize_line_endings(body)
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
-    ref_line = generate_ref_code()
 
-    final_body = f"{exact_body}\n\n{ref_line}"
-
-    msg = MIMEText(final_body, "plain", "utf-8")
+    msg = MIMEText(exact_body, "plain", "utf-8")
     msg["Subject"] = exact_subject
     msg["From"] = formataddr((exact_sender_name, sender_gmail))
     msg["To"] = recipient
@@ -434,7 +427,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "clean_plain_exact_ref",
+        "mode": "exact_plain_text_parallel",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
