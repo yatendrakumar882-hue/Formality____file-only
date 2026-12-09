@@ -12,6 +12,7 @@ import json
 import secrets
 import random
 import time
+import unicodedata
 import urllib.request
 import urllib.parse
 
@@ -49,10 +50,10 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 5
+BATCH_SIZE = 6
 MAX_BATCHES = 5
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PARALLEL_WORKERS = 5
+PARALLEL_WORKERS = 3
 
 
 EMAIL_RE = re.compile(
@@ -107,127 +108,169 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPAM SANITIZER, SPINTAX, PERSONALIZATION & UNICODE BOLD
+# PLAIN NATURAL ENGLISH STYLE REWRITER & SPINTAX (NO BOLD)
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
 BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
 ALL_CAPS_WORD_RE = re.compile(r"\b[A-Z]{4,}\b")
 
-SPAM_WORD_REPLACEMENTS = [
-    (re.compile(r"\b100%\s*free\b", re.I), "helpful"),
+# Natural 1-to-1 conversational English style rewrites
+ENGLISH_STYLE_REWRITES = [
+    (re.compile(r"^\s*Hello[!.,]?\s*", re.I), [
+        "Hi there, ",
+        "Quick hello — ",
+        "Hope your week is going well. ",
+        "Hi, ",
+        "Hey there, "
+    ]),
+    (re.compile(r"^\s*Hi[!.,]?\s*", re.I), [
+        "Hi there, ",
+        "Hey, ",
+        "Quick note — ",
+        "Hope you're doing well. "
+    ]),
+    (re.compile(r"\bYour website has a clean layout\b", re.I), [
+        "I was browsing your site earlier and really liked the clean layout",
+        "I came across your website today — the layout looks really neat",
+        "I had a quick look at your site and liked how clean the design feels",
+        "I checked out your website recently; the layout is very tidy",
+        "Your site has a really clean look to it"
+    ]),
+    (re.compile(r"\bYour website looks polished\b", re.I), [
+        "I had a look at your site today and really liked how polished it feels",
+        "I checked out your website earlier — the design looks very clean",
+        "Your site looks really well put together",
+        "I came across your website recently and liked its clean look"
+    ]),
+    (re.compile(r"\bYour website\b", re.I), [
+        "Your site",
+        "Your website",
+        "Your web page"
+    ]),
+    (re.compile(r"\bbut it is not ranked on Google'?s first page\b", re.I), [
+        "though it's not showing up on the first page of search results yet",
+        "but it isn't appearing on page one for key searches right now",
+        "though it still has room to move up onto the first page of Google",
+        "but it's currently missing from page one in search results",
+        "though it hasn't reached the top page of search results yet"
+    ]),
+    (re.compile(r"\bnot ranked on Google'?s first page\b", re.I), [
+        "not showing on page one of Google yet",
+        "missing from the first page of search results",
+        "not appearing on Google's top page right now"
+    ]),
+    (re.compile(r"\bfirst page\b", re.I), [
+        "page one",
+        "the top page",
+        "the first page"
+    ]),
+    (re.compile(r"\bCan I send the quote by email\??", re.I), [
+        "Would you mind if I sent over a quick breakdown here?",
+        "Let me know if you'd like me to share a few notes on fixing that.",
+        "Happy to send over a short summary if you're open to taking a look.",
+        "Would it be okay if I emailed you a quick overview?",
+        "If you're interested, I can reply with a brief outline — let me know."
+    ]),
+    (re.compile(r"\bCan I share useful details by email\??", re.I), [
+        "Would you mind if I shared a few helpful notes here?",
+        "Let me know if you'd like me to send over those details.",
+        "Happy to pass along a brief summary if you're open to it.",
+        "Would it be okay if I emailed you a quick breakdown?"
+    ]),
+    (re.compile(r"\bsend the quote\b", re.I), [
+        "share a quick overview",
+        "send a brief breakdown",
+        "pass along a few details"
+    ]),
+    (re.compile(r"\bquote\b", re.I), [
+        "overview",
+        "breakdown",
+        "estimate",
+        "details"
+    ]),
+    (re.compile(r"\b100%\s*free\b", re.I), ["complimentary", "no-cost", "helpful"]),
     (
-        re.compile(r"\bfree\s+(\b(?:audit|report|quote|trial|guide|consultation|call|review)\b)", re.I),
-        lambda m: f"complimentary {m.group(1).lower()}"
+        re.compile(r"\bfree\s+(\b(?:audit|report|trial|guide|consultation|call|review)\b)", re.I),
+        lambda m: f"{random.choice(['quick', 'complimentary', 'short'])} {m.group(1).lower()}"
     ),
-    (re.compile(r"\bfree\b", re.I), "helpful"),
-    (re.compile(r"\bguaranteed?\b", re.I), "focused"),
-    (re.compile(r"\burgent(?:ly)?\b", re.I), "timely"),
-    (re.compile(r"\bact\s+now\b", re.I), "when convenient"),
-    (re.compile(r"\bapply\s+now\b", re.I), "reach out"),
-    (re.compile(r"\border\s+now\b", re.I), "check details"),
-    (re.compile(r"\bbuy\s+now\b", re.I), "check details"),
-    (re.compile(r"\bclick\s+here\b", re.I), "reply here"),
-    (re.compile(r"\blimited[\s-]+time\b", re.I), "current"),
-    (re.compile(r"\bspecial\s+offer\b", re.I), "helpful note"),
-    (re.compile(r"\bdiscount(?:ed)?\b", re.I), "preferred"),
-    (re.compile(r"\bwinner?\b", re.I), "selected"),
-    (re.compile(r"\brisk[\s-]+free\b", re.I), "low-friction"),
-    (re.compile(r"\bno\s+obligation\b", re.I), "no pressure"),
-    (re.compile(r"\bmake\s+money\b", re.I), "grow revenue"),
-    (re.compile(r"\bearn\s+money\b", re.I), "build revenue"),
-    (re.compile(r"\bcash\s+bonus\b", re.I), "extra value"),
-    (re.compile(r"\bdouble\s+your\b", re.I), "improve your"),
-    (re.compile(r"!{2,}", re.I), "!"),
-    (re.compile(r"\?{2,}", re.I), "?"),
+    (re.compile(r"\bfree\b", re.I), ["complimentary", "helpful", "quick"]),
+    (re.compile(r"\bguaranteed?\b", re.I), ["reliable", "consistent", "focused"]),
+    (re.compile(r"\burgent(?:ly)?\b", re.I), ["timely", "quick", "short"]),
+    (re.compile(r"\bact\s+now\b", re.I), ["whenever you have a moment", "when convenient"]),
+    (re.compile(r"\bclick\s+here\b", re.I), ["just reply here", "let me know"]),
+    (re.compile(r"\bbuy\s+now\b", re.I), ["take a look", "check the details"]),
+    (re.compile(r"\bspecial\s+offer\b", re.I), ["quick note", "short idea"]),
+    (re.compile(r"\bdiscount(?:ed)?\b", re.I), ["preferred", "adjusted"]),
+    (re.compile(r"\brisk[\s-]+free\b", re.I), ["no-pressure", "straightforward"]),
 ]
 
-NATURAL_SYNONYMS = [
-    (re.compile(r"\bHello\b"), ["Hello", "Hi", "Hey"]),
-    (re.compile(r"\bHi\b"), ["Hi", "Hello", "Hey"]),
-    (re.compile(r"\bCan I\b", re.I), ["Can I", "May I", "Could I"]),
-    (re.compile(r"\bMay I\b", re.I), ["May I", "Can I", "Could I"]),
-    (re.compile(r"\bsend you\b", re.I), ["send you", "share", "forward you"]),
-    (re.compile(r"\bsend the\b", re.I), ["send the", "share the", "pass along the"]),
-    (re.compile(r"\bclean layout\b", re.I), ["clean layout", "neat layout", "solid layout"]),
-    (re.compile(r"\bfirst page\b", re.I), ["first page", "top page", "page one"]),
+SUBJECT_STYLE_REWRITES = [
+    (re.compile(r"^Sales$", re.I), [
+        "Quick question about your site",
+        "Your website layout",
+        "Quick note on your site",
+        "Question regarding your website",
+        "Thoughts on your site"
+    ]),
+    (re.compile(r"^quote$", re.I), [
+        "Quick overview for your site",
+        "Notes on your website",
+        "Follow-up on your site",
+        "Quick details"
+    ]),
 ]
 
-AUTO_BOLD_CANDIDATES = [
-    re.compile(r"\bfirst page\b", re.I),
-    re.compile(r"\bquote\b", re.I),
-    re.compile(r"\branked\b", re.I),
-    re.compile(r"\brankings?\b", re.I),
-    re.compile(r"\blayout\b", re.I),
-    re.compile(r"\bwebsite\b", re.I),
-    re.compile(r"\bdetails\b", re.I),
-    re.compile(r"\baudit\b", re.I),
-    re.compile(r"\breport\b", re.I),
-    re.compile(r"\boffer\b", re.I),
-    re.compile(r"\bhelpful\b", re.I),
-    re.compile(r"\bcomplimentary\b", re.I),
-    re.compile(r"\bdeal\b", re.I),
-]
 
-_MATHEMATICAL_BOLD_UPPER = 0x1D400
-_MATHEMATICAL_BOLD_LOWER = 0x1D41A
-_MATHEMATICAL_BOLD_DIGIT = 0x1D7CE
+def strip_fancy_unicode_to_plain(text):
+    """
+    Converts any mathematical bold / fancy Unicode characters back into
+    standard plain ASCII English letters so the message stays 100% simple.
+    """
+    normalized = unicodedata.normalize("NFKC", text)
+    normalized = BOLD_MD_RE.sub(r"\1", normalized)
+    return normalized
 
 
-def sanitize_spam_content(text):
-    cleaned = text
-    for pattern, replacement in SPAM_WORD_REPLACEMENTS:
-        cleaned = pattern.sub(replacement, cleaned)
-    # Normalize shouting ALL-CAPS words while keeping short abbreviations intact
-    cleaned = ALL_CAPS_WORD_RE.sub(lambda m: m.group(0).capitalize(), cleaned)
-    return cleaned
+def humanize_subject_english(subject):
+    clean = strip_fancy_unicode_to_plain(subject)
+    clean = re.sub(r"[\r\n]+", " ", clean).strip()
+    clean = re.sub(r"!{2,}", "", clean).replace("!", "")
+    clean = ALL_CAPS_WORD_RE.sub(lambda m: m.group(0).capitalize(), clean)
 
+    for pattern, options in SUBJECT_STYLE_REWRITES:
+        if pattern.fullmatch(clean):
+            return random.choice(options)
 
-def to_unicode_bold(text):
-    out = []
-    for ch in text:
-        code = ord(ch)
-        if 65 <= code <= 90:
-            out.append(chr(_MATHEMATICAL_BOLD_UPPER + (code - 65)))
-        elif 97 <= code <= 122:
-            out.append(chr(_MATHEMATICAL_BOLD_LOWER + (code - 97)))
-        elif 48 <= code <= 57:
-            out.append(chr(_MATHEMATICAL_BOLD_DIGIT + (code - 48)))
+    for pattern, replacement in ENGLISH_STYLE_REWRITES:
+        if isinstance(replacement, list):
+            if pattern.search(clean):
+                clean = pattern.sub(random.choice(replacement), clean, count=1)
         else:
-            out.append(ch)
-    return "".join(out)
+            clean = pattern.sub(replacement, clean)
+
+    return clean.strip()
 
 
-def apply_natural_variation(text):
-    result = text
-    for pattern, choices in NATURAL_SYNONYMS:
-        if pattern.search(result):
-            chosen = random.choice(choices)
-            result = pattern.sub(chosen, result, count=1)
-    return result
+def humanize_body_english(text):
+    cleaned = strip_fancy_unicode_to_plain(text)
+    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = re.sub(r"[ \t]+", " ", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    cleaned = re.sub(r"!{2,}", ".", cleaned)
+    cleaned = re.sub(r"\?{2,}", "?", cleaned)
+    cleaned = ALL_CAPS_WORD_RE.sub(lambda m: m.group(0).capitalize(), cleaned)
 
+    for pattern, replacement in ENGLISH_STYLE_REWRITES:
+        if isinstance(replacement, list):
+            if pattern.search(cleaned):
+                cleaned = pattern.sub(random.choice(replacement), cleaned, count=1)
+        else:
+            cleaned = pattern.sub(replacement, cleaned)
 
-def auto_bold_keywords(text, max_highlights=2):
-    candidates = list(AUTO_BOLD_CANDIDATES)
-    random.shuffle(candidates)
-
-    highlights_used = 0
-    result = text
-
-    for pattern in candidates:
-        if highlights_used >= max_highlights:
-            break
-
-        def replacer(match):
-            nonlocal highlights_used
-            if highlights_used >= max_highlights:
-                return match.group(0)
-            highlights_used += 1
-            return to_unicode_bold(match.group(0))
-
-        result = pattern.sub(replacer, result, count=1)
-
-    return result
+    cleaned = re.sub(r"\s+([,.?!])", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return cleaned.strip()
 
 
 def expand_spintax(text):
@@ -257,32 +300,21 @@ def personalize_text(text, recipient_email):
     return text
 
 
-def normalize_plain_text(text):
-    cleaned = BOLD_MD_RE.sub(r"\1", text)
-    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
-    cleaned = re.sub(r"[ \t]+", " ", cleaned)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    return cleaned.strip()
-
-
 def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
-    clean_subject = sanitize_spam_content(re.sub(r"[\r\n]+", " ", subject).strip())
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
 
-    sanitized_body = sanitize_spam_content(normalize_plain_text(body))
-    varied_body = apply_natural_variation(sanitized_body)
-    final_plain_body = auto_bold_keywords(varied_body, max_highlights=2)
+    final_subject = humanize_subject_english(subject)
+    final_body = humanize_body_english(body)
 
-    msg = MIMEText(final_plain_body, "plain", "utf-8")
-    msg["Subject"] = clean_subject
+    # 100% simple plain-text English email — zero bold, zero HTML, zero links
+    msg = MIMEText(final_body, "plain", "utf-8")
+    msg["Subject"] = final_subject
     msg["From"] = formataddr((clean_sender_name, sender_gmail))
     msg["To"] = recipient
-    msg["Reply-To"] = formataddr((clean_sender_name, sender_gmail))
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
-    msg["X-Entity-Ref-ID"] = secrets.token_hex(12)
     return msg
 
 
@@ -586,7 +618,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "all_in_one_inbox_shield",
+        "mode": "plain_english_style_rewriter",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
