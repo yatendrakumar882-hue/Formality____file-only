@@ -12,11 +12,12 @@ import json
 import secrets
 import random
 import time
-import unicodedata
+import html as html_lib
 import urllib.request
 import urllib.parse
 
 from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
@@ -53,7 +54,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 BATCH_SIZE = 6
 MAX_BATCHES = 5
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PARALLEL_WORKERS = 3
+PARALLEL_WORKERS = 4
 
 
 EMAIL_RE = re.compile(
@@ -108,210 +109,85 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# PLAIN NATURAL ENGLISH STYLE REWRITER & SPINTAX (NO BOLD)
+# EXACT TEMPLATE PRESERVATION + UNIQUE REFERENCE CODE
 # =========================================================
 
-SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
-BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
-ALL_CAPS_WORD_RE = re.compile(r"\b[A-Z]{4,}\b")
-
-# Natural 1-to-1 conversational English style rewrites
-ENGLISH_STYLE_REWRITES = [
-    (re.compile(r"^\s*Hello[!.,]?\s*", re.I), [
-        "Hi there, ",
-        "Quick hello — ",
-        "Hope your week is going well. ",
-        "Hi, ",
-        "Hey there, "
-    ]),
-    (re.compile(r"^\s*Hi[!.,]?\s*", re.I), [
-        "Hi there, ",
-        "Hey, ",
-        "Quick note — ",
-        "Hope you're doing well. "
-    ]),
-    (re.compile(r"\bYour website has a clean layout\b", re.I), [
-        "I was browsing your site earlier and really liked the clean layout",
-        "I came across your website today — the layout looks really neat",
-        "I had a quick look at your site and liked how clean the design feels",
-        "I checked out your website recently; the layout is very tidy",
-        "Your site has a really clean look to it"
-    ]),
-    (re.compile(r"\bYour website looks polished\b", re.I), [
-        "I had a look at your site today and really liked how polished it feels",
-        "I checked out your website earlier — the design looks very clean",
-        "Your site looks really well put together",
-        "I came across your website recently and liked its clean look"
-    ]),
-    (re.compile(r"\bYour website\b", re.I), [
-        "Your site",
-        "Your website",
-        "Your web page"
-    ]),
-    (re.compile(r"\bbut it is not ranked on Google'?s first page\b", re.I), [
-        "though it's not showing up on the first page of search results yet",
-        "but it isn't appearing on page one for key searches right now",
-        "though it still has room to move up onto the first page of Google",
-        "but it's currently missing from page one in search results",
-        "though it hasn't reached the top page of search results yet"
-    ]),
-    (re.compile(r"\bnot ranked on Google'?s first page\b", re.I), [
-        "not showing on page one of Google yet",
-        "missing from the first page of search results",
-        "not appearing on Google's top page right now"
-    ]),
-    (re.compile(r"\bfirst page\b", re.I), [
-        "page one",
-        "the top page",
-        "the first page"
-    ]),
-    (re.compile(r"\bCan I send the quote by email\??", re.I), [
-        "Would you mind if I sent over a quick breakdown here?",
-        "Let me know if you'd like me to share a few notes on fixing that.",
-        "Happy to send over a short summary if you're open to taking a look.",
-        "Would it be okay if I emailed you a quick overview?",
-        "If you're interested, I can reply with a brief outline — let me know."
-    ]),
-    (re.compile(r"\bCan I share useful details by email\??", re.I), [
-        "Would you mind if I shared a few helpful notes here?",
-        "Let me know if you'd like me to send over those details.",
-        "Happy to pass along a brief summary if you're open to it.",
-        "Would it be okay if I emailed you a quick breakdown?"
-    ]),
-    (re.compile(r"\bsend the quote\b", re.I), [
-        "share a quick overview",
-        "send a brief breakdown",
-        "pass along a few details"
-    ]),
-    (re.compile(r"\bquote\b", re.I), [
-        "overview",
-        "breakdown",
-        "estimate",
-        "details"
-    ]),
-    (re.compile(r"\b100%\s*free\b", re.I), ["complimentary", "no-cost", "helpful"]),
-    (
-        re.compile(r"\bfree\s+(\b(?:audit|report|trial|guide|consultation|call|review)\b)", re.I),
-        lambda m: f"{random.choice(['quick', 'complimentary', 'short'])} {m.group(1).lower()}"
-    ),
-    (re.compile(r"\bfree\b", re.I), ["complimentary", "helpful", "quick"]),
-    (re.compile(r"\bguaranteed?\b", re.I), ["reliable", "consistent", "focused"]),
-    (re.compile(r"\burgent(?:ly)?\b", re.I), ["timely", "quick", "short"]),
-    (re.compile(r"\bact\s+now\b", re.I), ["whenever you have a moment", "when convenient"]),
-    (re.compile(r"\bclick\s+here\b", re.I), ["just reply here", "let me know"]),
-    (re.compile(r"\bbuy\s+now\b", re.I), ["take a look", "check the details"]),
-    (re.compile(r"\bspecial\s+offer\b", re.I), ["quick note", "short idea"]),
-    (re.compile(r"\bdiscount(?:ed)?\b", re.I), ["preferred", "adjusted"]),
-    (re.compile(r"\brisk[\s-]+free\b", re.I), ["no-pressure", "straightforward"]),
-]
-
-SUBJECT_STYLE_REWRITES = [
-    (re.compile(r"^Sales$", re.I), [
-        "Quick question about your site",
-        "Your website layout",
-        "Quick note on your site",
-        "Question regarding your website",
-        "Thoughts on your site"
-    ]),
-    (re.compile(r"^quote$", re.I), [
-        "Quick overview for your site",
-        "Notes on your website",
-        "Follow-up on your site",
-        "Quick details"
-    ]),
-]
+def generate_ref_code():
+    return f"Reference: #REF-{secrets.token_hex(4).upper()}"
 
 
-def strip_fancy_unicode_to_plain(text):
-    """
-    Converts any mathematical bold / fancy Unicode characters back into
-    standard plain ASCII English letters so the message stays 100% simple.
-    """
-    normalized = unicodedata.normalize("NFKC", text)
-    normalized = BOLD_MD_RE.sub(r"\1", normalized)
-    return normalized
+def normalize_line_endings(text):
+    return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-def humanize_subject_english(subject):
-    clean = strip_fancy_unicode_to_plain(subject)
-    clean = re.sub(r"[\r\n]+", " ", clean).strip()
-    clean = re.sub(r"!{2,}", "", clean).replace("!", "")
-    clean = ALL_CAPS_WORD_RE.sub(lambda m: m.group(0).capitalize(), clean)
+def plain_to_styled_html(exact_body, ref_line):
+    paragraphs = exact_body.split("\n\n")
+    html_blocks = []
 
-    for pattern, options in SUBJECT_STYLE_REWRITES:
-        if pattern.fullmatch(clean):
-            return random.choice(options)
+    for para in paragraphs:
+        escaped = html_lib.escape(para).replace("\n", "<br>\n")
+        html_blocks.append(f'<p style="margin:0 0 14px 0;">{escaped}</p>')
 
-    for pattern, replacement in ENGLISH_STYLE_REWRITES:
-        if isinstance(replacement, list):
-            if pattern.search(clean):
-                clean = pattern.sub(random.choice(replacement), clean, count=1)
-        else:
-            clean = pattern.sub(replacement, clean)
+    html_blocks.append(
+        f'<p style="margin:18px 0 0 0;font-size:12px;color:#6b7280;">'
+        f'{html_lib.escape(ref_line)}'
+        f'</p>'
+    )
 
-    return clean.strip()
-
-
-def humanize_body_english(text):
-    cleaned = strip_fancy_unicode_to_plain(text)
-    cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
-    cleaned = re.sub(r"[ \t]+", " ", cleaned)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    cleaned = re.sub(r"!{2,}", ".", cleaned)
-    cleaned = re.sub(r"\?{2,}", "?", cleaned)
-    cleaned = ALL_CAPS_WORD_RE.sub(lambda m: m.group(0).capitalize(), cleaned)
-
-    for pattern, replacement in ENGLISH_STYLE_REWRITES:
-        if isinstance(replacement, list):
-            if pattern.search(cleaned):
-                cleaned = pattern.sub(random.choice(replacement), cleaned, count=1)
-        else:
-            cleaned = pattern.sub(replacement, cleaned)
-
-    cleaned = re.sub(r"\s+([,.?!])", r"\1", cleaned)
-    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
-    return cleaned.strip()
+    inner = "\n".join(html_blocks)
+    return (
+        '<!doctype html><html><body style="margin:0;padding:0;'
+        'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;'
+        'font-size:14.5px;line-height:1.6;color:#1f2937;">'
+        f'{inner}'
+        '</body></html>'
+    )
 
 
-def expand_spintax(text):
-    def replace_match(match):
-        raw = match.group(1)
-        if "|" not in raw:
-            return match.group(0)
-        options = [opt.strip() for opt in raw.split("|") if opt.strip()]
-        if len(options) < 2:
-            return match.group(0)
-        return random.choice(options)
-
-    result = text
-    for _ in range(2):
-        updated = SPINTAX_RE.sub(replace_match, result)
-        if updated == result:
-            break
-        result = updated
-    return result
+def html_to_plain_fallback(html_content):
+    text = re.sub(r"<\s*style[^>]*>.*?<\s*/\s*style\s*>", "", html_content, flags=re.I | re.S)
+    text = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", text, flags=re.I | re.S)
+    text = re.sub(r"<\s*br\s*/?>", "\n", text, flags=re.I)
+    text = re.sub(r"</\s*(p|div|li|h[1-6]|tr)\s*>", "\n", text, flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    return normalize_line_endings(html_lib.unescape(text))
 
 
-def personalize_text(text, recipient_email):
-    local_part = recipient_email.split("@", 1)[0]
-    friendly_name = re.sub(r"[._\-+0-9]+", " ", local_part).strip().title() or "there"
-    text = text.replace("{email}", recipient_email)
-    text = text.replace("{name}", friendly_name)
-    return text
+def append_ref_to_custom_html(html_content, ref_line):
+    cleaned_html = html_content.strip()
+    ref_block = (
+        f'<p style="margin:18px 0 0 0;font-family:Arial,Helvetica,sans-serif;'
+        f'font-size:12px;color:#6b7280;">{html_lib.escape(ref_line)}</p>'
+    )
+    if re.search(r"</\s*body\s*>", cleaned_html, flags=re.I):
+        return re.sub(r"</\s*body\s*>", f"{ref_block}</body>", cleaned_html, count=1, flags=re.I)
+    return f"{cleaned_html}\n{ref_block}"
 
 
-def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
-    clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
+def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_html):
+    # Preserve exact subject & body words without altering a single word
+    exact_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
+    exact_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
+    ref_line = generate_ref_code()
 
-    final_subject = humanize_subject_english(subject)
-    final_body = humanize_body_english(body)
+    if is_html:
+        plain_part_text = f"{html_to_plain_fallback(body)}\n\n{ref_line}"
+        html_part_text = append_ref_to_custom_html(body, ref_line)
 
-    # 100% simple plain-text English email — zero bold, zero HTML, zero links
-    msg = MIMEText(final_body, "plain", "utf-8")
-    msg["Subject"] = final_subject
-    msg["From"] = formataddr((clean_sender_name, sender_gmail))
+        msg = MIMEMultipart("alternative")
+        msg.attach(MIMEText(plain_part_text, "plain", "utf-8"))
+        msg.attach(MIMEText(html_part_text, "html", "utf-8"))
+    else:
+        exact_body = normalize_line_endings(body)
+        plain_part_text = f"{exact_body}\n\n{ref_line}"
+
+        msg = MIMEText(plain_part_text, "plain", "utf-8")
+
+    msg["Subject"] = exact_subject
+    msg["From"] = formataddr((exact_sender_name, sender_gmail))
     msg["To"] = recipient
+    msg["Reply-To"] = formataddr((exact_sender_name, sender_gmail))
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
@@ -331,7 +207,7 @@ def connect_gmail_smtp(gmail, app_password):
     return server
 
 
-def send_worker_chunk(gmail, app_password, sender_name, subject, body, chunk_recipients):
+def send_worker_chunk(gmail, app_password, sender_name, subject, body, is_html, chunk_recipients):
     results = []
     server = None
 
@@ -339,15 +215,13 @@ def send_worker_chunk(gmail, app_password, sender_name, subject, body, chunk_rec
         server = connect_gmail_smtp(gmail, app_password)
 
         for idx, recipient in enumerate(chunk_recipients):
-            final_subject = personalize_text(expand_spintax(subject), recipient)
-            final_body = personalize_text(expand_spintax(body), recipient)
-
             message = build_inbox_message(
                 sender_name=sender_name,
                 sender_gmail=gmail,
                 recipient=recipient,
-                subject=final_subject,
-                body=final_body
+                subject=subject,
+                body=body,
+                is_html=is_html
             )
 
             sent_ok = False
@@ -470,6 +344,7 @@ def send_batch():
     app_password = str(data.get("app_password", "")).replace(" ", "").strip()
     subject = str(data.get("subject", "")).strip()
     body = str(data.get("body", ""))
+    is_html = bool(data.get("is_html", False))
     recipients = data.get("recipients", [])
     turnstile_token = str(data.get("turnstile_token", "")).strip()
     skip_turnstile = bool(data.get("skip_turnstile", False))
@@ -536,6 +411,7 @@ def send_batch():
                     sender_name,
                     subject,
                     body,
+                    is_html,
                     sub_chunk
                 )
                 for sub_chunk in sub_chunks if sub_chunk
@@ -618,7 +494,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "plain_english_style_rewriter",
+        "mode": "exact_template_with_unique_ref",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
