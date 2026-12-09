@@ -228,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Turbo Parallel + Smart Inbox Engine Enabled
+Full Inbox Shield + Fast Parallel Engine Enabled
 </strong>
 
 <span>
-6 emails/batch (up to 5 batches = 30) • 2x parallel SMTP, auto-variation, auto-bold &amp; retry.
+6 emails/batch (up to 5 batches = 30) • Spam word/caps cleanup, variation, bold &amp; 2x speed.
 </span>
 
 </div>
@@ -923,7 +923,6 @@ async function sendBatch() {
                 }
             }
 
-            // If stream cut early on Vercel, auto-recover unsent recipients from this chunk
             const unsentInChunk = currentChunk.filter((e) => !processedInBatch.has(e));
             totalSent += batchSent;
             totalFailed += batchFailed;
