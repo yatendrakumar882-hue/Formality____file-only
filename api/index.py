@@ -12,12 +12,10 @@ import json
 import secrets
 import random
 import time
-import html as html_lib
 import urllib.request
 import urllib.parse
 
 from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
@@ -54,7 +52,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 BATCH_SIZE = 6
 MAX_BATCHES = 5
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PARALLEL_WORKERS = 4
+PARALLEL_WORKERS = 2
 
 
 EMAIL_RE = re.compile(
@@ -109,7 +107,7 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# EXACT TEMPLATE PRESERVATION + UNIQUE REFERENCE CODE
+# EXACT TEMPLATE + UNIQUE REFERENCE CODE (CLEAN PLAIN TEXT)
 # =========================================================
 
 def generate_ref_code():
@@ -120,74 +118,19 @@ def normalize_line_endings(text):
     return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-def plain_to_styled_html(exact_body, ref_line):
-    paragraphs = exact_body.split("\n\n")
-    html_blocks = []
-
-    for para in paragraphs:
-        escaped = html_lib.escape(para).replace("\n", "<br>\n")
-        html_blocks.append(f'<p style="margin:0 0 14px 0;">{escaped}</p>')
-
-    html_blocks.append(
-        f'<p style="margin:18px 0 0 0;font-size:12px;color:#6b7280;">'
-        f'{html_lib.escape(ref_line)}'
-        f'</p>'
-    )
-
-    inner = "\n".join(html_blocks)
-    return (
-        '<!doctype html><html><body style="margin:0;padding:0;'
-        'font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif;'
-        'font-size:14.5px;line-height:1.6;color:#1f2937;">'
-        f'{inner}'
-        '</body></html>'
-    )
-
-
-def html_to_plain_fallback(html_content):
-    text = re.sub(r"<\s*style[^>]*>.*?<\s*/\s*style\s*>", "", html_content, flags=re.I | re.S)
-    text = re.sub(r"<\s*script[^>]*>.*?<\s*/\s*script\s*>", "", text, flags=re.I | re.S)
-    text = re.sub(r"<\s*br\s*/?>", "\n", text, flags=re.I)
-    text = re.sub(r"</\s*(p|div|li|h[1-6]|tr)\s*>", "\n", text, flags=re.I)
-    text = re.sub(r"<[^>]+>", "", text)
-    return normalize_line_endings(html_lib.unescape(text))
-
-
-def append_ref_to_custom_html(html_content, ref_line):
-    cleaned_html = html_content.strip()
-    ref_block = (
-        f'<p style="margin:18px 0 0 0;font-family:Arial,Helvetica,sans-serif;'
-        f'font-size:12px;color:#6b7280;">{html_lib.escape(ref_line)}</p>'
-    )
-    if re.search(r"</\s*body\s*>", cleaned_html, flags=re.I):
-        return re.sub(r"</\s*body\s*>", f"{ref_block}</body>", cleaned_html, count=1, flags=re.I)
-    return f"{cleaned_html}\n{ref_block}"
-
-
-def build_inbox_message(sender_name, sender_gmail, recipient, subject, body, is_html):
-    # Preserve exact subject & body words without altering a single word
+def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
     exact_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
     exact_subject = re.sub(r"[\r\n]+", " ", subject).strip()
+    exact_body = normalize_line_endings(body)
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
     ref_line = generate_ref_code()
 
-    if is_html:
-        plain_part_text = f"{html_to_plain_fallback(body)}\n\n{ref_line}"
-        html_part_text = append_ref_to_custom_html(body, ref_line)
+    final_body = f"{exact_body}\n\n{ref_line}"
 
-        msg = MIMEMultipart("alternative")
-        msg.attach(MIMEText(plain_part_text, "plain", "utf-8"))
-        msg.attach(MIMEText(html_part_text, "html", "utf-8"))
-    else:
-        exact_body = normalize_line_endings(body)
-        plain_part_text = f"{exact_body}\n\n{ref_line}"
-
-        msg = MIMEText(plain_part_text, "plain", "utf-8")
-
+    msg = MIMEText(final_body, "plain", "utf-8")
     msg["Subject"] = exact_subject
     msg["From"] = formataddr((exact_sender_name, sender_gmail))
     msg["To"] = recipient
-    msg["Reply-To"] = formataddr((exact_sender_name, sender_gmail))
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
@@ -207,7 +150,7 @@ def connect_gmail_smtp(gmail, app_password):
     return server
 
 
-def send_worker_chunk(gmail, app_password, sender_name, subject, body, is_html, chunk_recipients):
+def send_worker_chunk(gmail, app_password, sender_name, subject, body, chunk_recipients):
     results = []
     server = None
 
@@ -220,8 +163,7 @@ def send_worker_chunk(gmail, app_password, sender_name, subject, body, is_html, 
                 sender_gmail=gmail,
                 recipient=recipient,
                 subject=subject,
-                body=body,
-                is_html=is_html
+                body=body
             )
 
             sent_ok = False
@@ -344,7 +286,6 @@ def send_batch():
     app_password = str(data.get("app_password", "")).replace(" ", "").strip()
     subject = str(data.get("subject", "")).strip()
     body = str(data.get("body", ""))
-    is_html = bool(data.get("is_html", False))
     recipients = data.get("recipients", [])
     turnstile_token = str(data.get("turnstile_token", "")).strip()
     skip_turnstile = bool(data.get("skip_turnstile", False))
@@ -411,7 +352,6 @@ def send_batch():
                     sender_name,
                     subject,
                     body,
-                    is_html,
                     sub_chunk
                 )
                 for sub_chunk in sub_chunks if sub_chunk
@@ -494,7 +434,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "exact_template_with_unique_ref",
+        "mode": "clean_plain_exact_ref",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
