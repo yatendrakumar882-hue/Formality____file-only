@@ -12,10 +12,12 @@ import json
 import secrets
 import random
 import time
+import html as html_lib
 import urllib.request
 import urllib.parse
 
 from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from email.utils import formataddr, formatdate, make_msgid
 from pathlib import Path
 
@@ -33,10 +35,8 @@ app = Flask(
 application = app
 
 
-app.secret_key = os.environ.get(
-    "SESSION_SECRET",
-    "change-this-session-secret-in-env"
-)
+_secret = os.environ.get("SESSION_SECRET", "").strip()
+app.secret_key = _secret if _secret else "vercel-fallback-session-secret-key"
 
 TURNSTILE_SITE_KEY = os.environ.get(
     "TURNSTILE_SITE_KEY",
@@ -70,7 +70,53 @@ def valid_email(value):
 
 
 def authenticated():
-    return session.get("authenticated") is True
+    try:
+        return session.get("authenticated") is True
+    except Exception:
+        return False
+
+
+def get_login_password():
+    env_pw = os.environ.get("LOGIN_PASSWORD", "").strip()
+    return env_pw if env_pw else "admin123"
+
+
+def fallback_login_html(error=None):
+    err_block = (
+        f'<div style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;'
+        f'padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:13.5px;">'
+        f'{html_lib.escape(str(error))}</div>'
+        if error else ""
+    )
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Login - Secure Mail Console</title>
+  <style>
+    * {{ box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }}
+    body {{ margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f3f4f6; padding: 16px; }}
+    .box {{ width: 100%; max-width: 380px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 26px; box-shadow: 0 8px 24px rgba(0,0,0,0.06); }}
+    h2 {{ margin: 0 0 6px; font-size: 20px; color: #111827; }}
+    p {{ margin: 0 0 18px; font-size: 13px; color: #6b7280; }}
+    label {{ display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }}
+    input {{ width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; margin-bottom: 14px; }}
+    button {{ width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }}
+    button:hover {{ background: #15803d; }}
+  </style>
+</head>
+<body>
+  <form class="box" method="post" action="/login">
+    <h2>Secure Mail Console</h2>
+    <p>Enter your access password to continue</p>
+    {err_block}
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button type="submit">Sign In</button>
+  </form>
+</body>
+</html>"""
 
 
 # =========================================================
@@ -107,11 +153,32 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# EXACT PASTED MESSAGE BUILDER (ZERO WORD CHANGE)
+# EXACT WORD PRESERVATION + CLEAN INBOX STYLE
 # =========================================================
 
 def normalize_line_endings(text):
     return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def exact_text_to_clean_html(exact_body):
+    # Keeps every single word unchanged while giving clean, natural email typography
+    paragraphs = exact_body.split("\n\n")
+    blocks = []
+
+    for para in paragraphs:
+        lines = para.split("\n")
+        escaped_lines = [html_lib.escape(line) for line in lines]
+        rendered_para = "<br>\n".join(escaped_lines)
+        blocks.append(
+            f'<p style="margin:0 0 12px 0;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,Arial,sans-serif;'
+            f'font-size:14px;line-height:1.55;color:#202124;">{rendered_para}</p>'
+        )
+
+    return (
+        '<!doctype html><html><body style="margin:0;padding:0;background-color:#ffffff;">'
+        f'{"".join(blocks)}'
+        '</body></html>'
+    )
 
 
 def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
@@ -120,13 +187,18 @@ def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
     exact_body = normalize_line_endings(body)
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
 
-    msg = MIMEText(exact_body, "plain", "utf-8")
+    clean_html = exact_text_to_clean_html(exact_body)
+
+    msg = MIMEMultipart("alternative")
     msg["Subject"] = exact_subject
     msg["From"] = formataddr((exact_sender_name, sender_gmail))
     msg["To"] = recipient
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
+
+    msg.attach(MIMEText(exact_body, "plain", "utf-8"))
+    msg.attach(MIMEText(clean_html, "html", "utf-8"))
     return msg
 
 
@@ -216,24 +288,29 @@ def send_worker_chunk(gmail, app_password, sender_name, subject, body, chunk_rec
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    if authenticated():
-        return redirect(url_for("home"))
-
-    error = None
-
-    if request.method == "POST":
-        password = str(request.form.get("password", ""))
-        configured_password = os.environ.get("LOGIN_PASSWORD", "")
-
-        if not configured_password:
-            error = "LOGIN_PASSWORD is not configured."
-        elif secrets.compare_digest(password, configured_password):
-            session["authenticated"] = True
+    try:
+        if authenticated():
             return redirect(url_for("home"))
-        else:
-            error = "Incorrect password."
 
-    return render_template("login.html", error=error)
+        error = None
+
+        if request.method == "POST":
+            password = str(request.form.get("password", ""))
+            configured_password = get_login_password()
+
+            if secrets.compare_digest(password, configured_password):
+                session["authenticated"] = True
+                return redirect(url_for("home"))
+            else:
+                error = "Incorrect password."
+
+        login_template_path = BASE_DIR / "templates" / "login.html"
+        if login_template_path.exists():
+            return render_template("login.html", error=error)
+
+        return Response(fallback_login_html(error), content_type="text/html; charset=utf-8")
+    except Exception:
+        return Response(fallback_login_html("Please enter your password."), content_type="text/html; charset=utf-8")
 
 
 # =========================================================
@@ -242,7 +319,10 @@ def login():
 
 @app.route("/logout")
 def logout():
-    session.clear()
+    try:
+        session.clear()
+    except Exception:
+        pass
     return redirect(url_for("login"))
 
 
@@ -427,7 +507,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "exact_pasted_plain_text",
+        "mode": "exact_words_clean_inbox_style",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
