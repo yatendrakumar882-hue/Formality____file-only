@@ -49,10 +49,10 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 8
+BATCH_SIZE = 6
 MAX_BATCHES = 5
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PARALLEL_WORKERS = 3
+PARALLEL_WORKERS = 6
 
 
 EMAIL_RE = re.compile(
@@ -107,13 +107,41 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# SPINTAX, PERSONALIZATION, AUTO VARIATION & UNICODE BOLD
+# SPAM SANITIZER, SPINTAX, PERSONALIZATION & UNICODE BOLD
 # =========================================================
 
 SPINTAX_RE = re.compile(r"\{([^{}]+)\}")
 BOLD_MD_RE = re.compile(r"\*\*(.+?)\*\*")
+ALL_CAPS_WORD_RE = re.compile(r"\b[A-Z]{4,}\b")
 
-# Natural micro-variations so every recipient receives a unique fingerprint
+SPAM_WORD_REPLACEMENTS = [
+    (re.compile(r"\b100%\s*free\b", re.I), "helpful"),
+    (
+        re.compile(r"\bfree\s+(\b(?:audit|report|quote|trial|guide|consultation|call|review)\b)", re.I),
+        lambda m: f"complimentary {m.group(1).lower()}"
+    ),
+    (re.compile(r"\bfree\b", re.I), "helpful"),
+    (re.compile(r"\bguaranteed?\b", re.I), "focused"),
+    (re.compile(r"\burgent(?:ly)?\b", re.I), "timely"),
+    (re.compile(r"\bact\s+now\b", re.I), "when convenient"),
+    (re.compile(r"\bapply\s+now\b", re.I), "reach out"),
+    (re.compile(r"\border\s+now\b", re.I), "check details"),
+    (re.compile(r"\bbuy\s+now\b", re.I), "check details"),
+    (re.compile(r"\bclick\s+here\b", re.I), "reply here"),
+    (re.compile(r"\blimited[\s-]+time\b", re.I), "current"),
+    (re.compile(r"\bspecial\s+offer\b", re.I), "helpful note"),
+    (re.compile(r"\bdiscount(?:ed)?\b", re.I), "preferred"),
+    (re.compile(r"\bwinner?\b", re.I), "selected"),
+    (re.compile(r"\brisk[\s-]+free\b", re.I), "low-friction"),
+    (re.compile(r"\bno\s+obligation\b", re.I), "no pressure"),
+    (re.compile(r"\bmake\s+money\b", re.I), "grow revenue"),
+    (re.compile(r"\bearn\s+money\b", re.I), "build revenue"),
+    (re.compile(r"\bcash\s+bonus\b", re.I), "extra value"),
+    (re.compile(r"\bdouble\s+your\b", re.I), "improve your"),
+    (re.compile(r"!{2,}", re.I), "!"),
+    (re.compile(r"\?{2,}", re.I), "?"),
+]
+
 NATURAL_SYNONYMS = [
     (re.compile(r"\bHello\b"), ["Hello", "Hi", "Hey"]),
     (re.compile(r"\bHi\b"), ["Hi", "Hello", "Hey"]),
@@ -125,8 +153,8 @@ NATURAL_SYNONYMS = [
     (re.compile(r"\bfirst page\b", re.I), ["first page", "top page", "page one"]),
 ]
 
-# Candidate words/phrases for subtle randomized Unicode bolding (2-3 per email)
 AUTO_BOLD_CANDIDATES = [
+    re.compile(r"\bfirst page\b", re.I),
     re.compile(r"\bquote\b", re.I),
     re.compile(r"\branked\b", re.I),
     re.compile(r"\brankings?\b", re.I),
@@ -136,17 +164,23 @@ AUTO_BOLD_CANDIDATES = [
     re.compile(r"\baudit\b", re.I),
     re.compile(r"\breport\b", re.I),
     re.compile(r"\boffer\b", re.I),
-    re.compile(r"\bfree\b", re.I),
-    re.compile(r"\burgent(?:ly)?\b", re.I),
-    re.compile(r"\bguaranteed?\b", re.I),
-    re.compile(r"\bclick\b", re.I),
-    re.compile(r"\bdiscount(?:ed)?\b", re.I),
+    re.compile(r"\bhelpful\b", re.I),
+    re.compile(r"\bcomplimentary\b", re.I),
     re.compile(r"\bdeal\b", re.I),
 ]
 
 _MATHEMATICAL_BOLD_UPPER = 0x1D400
 _MATHEMATICAL_BOLD_LOWER = 0x1D41A
 _MATHEMATICAL_BOLD_DIGIT = 0x1D7CE
+
+
+def sanitize_spam_content(text):
+    cleaned = text
+    for pattern, replacement in SPAM_WORD_REPLACEMENTS:
+        cleaned = pattern.sub(replacement, cleaned)
+    # Normalize shouting ALL-CAPS words while keeping short abbreviations intact
+    cleaned = ALL_CAPS_WORD_RE.sub(lambda m: m.group(0).capitalize(), cleaned)
+    return cleaned
 
 
 def to_unicode_bold(text):
@@ -173,11 +207,7 @@ def apply_natural_variation(text):
     return result
 
 
-def auto_bold_keywords(text, max_highlights=3):
-    """
-    Randomly picks up to `max_highlights` matching keywords per recipient
-    so each email looks distinct and avoids static template signatures.
-    """
+def auto_bold_keywords(text, max_highlights=2):
     candidates = list(AUTO_BOLD_CANDIDATES)
     random.shuffle(candidates)
 
@@ -232,27 +262,27 @@ def normalize_plain_text(text):
     cleaned = cleaned.replace("\r\n", "\n").replace("\r", "\n")
     cleaned = re.sub(r"[ \t]+", " ", cleaned)
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    cleaned = re.sub(r"!{2,}", "!", cleaned)
-    cleaned = re.sub(r"\?{2,}", "?", cleaned)
     return cleaned.strip()
 
 
 def build_inbox_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender_name = re.sub(r"[\r\n]+", " ", sender_name).strip()
-    clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
+    clean_subject = sanitize_spam_content(re.sub(r"[\r\n]+", " ", subject).strip())
     domain_part = sender_gmail.split("@", 1)[1] if "@" in sender_gmail else "gmail.com"
 
-    varied_body = apply_natural_variation(normalize_plain_text(body))
-    final_plain_body = auto_bold_keywords(varied_body, max_highlights=3)
+    sanitized_body = sanitize_spam_content(normalize_plain_text(body))
+    varied_body = apply_natural_variation(sanitized_body)
+    final_plain_body = auto_bold_keywords(varied_body, max_highlights=2)
 
-    # Pure plain-text MIME mirrors real 1-to-1 Gmail composition without bulk HTML footprints
     msg = MIMEText(final_plain_body, "plain", "utf-8")
     msg["Subject"] = clean_subject
     msg["From"] = formataddr((clean_sender_name, sender_gmail))
     msg["To"] = recipient
+    msg["Reply-To"] = formataddr((clean_sender_name, sender_gmail))
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
     msg["MIME-Version"] = "1.0"
+    msg["X-Entity-Ref-ID"] = secrets.token_hex(12)
     return msg
 
 
@@ -270,10 +300,6 @@ def connect_gmail_smtp(gmail, app_password):
 
 
 def send_worker_chunk(gmail, app_password, sender_name, subject, body, chunk_recipients):
-    """
-    Sends a sub-chunk of recipients over a dedicated SMTP connection with
-    automatic reconnect & retry so sending never stalls mid-batch.
-    """
     results = []
     server = None
 
@@ -466,7 +492,6 @@ def send_batch():
             }) + "\n"
         )
 
-        # Split batch across 2 parallel SMTP workers for 2x speed
         workers = min(PARALLEL_WORKERS, total)
         sub_chunks = [clean_recipients[i::workers] for i in range(workers)]
 
@@ -561,7 +586,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "pure_plain_auto_bold_parallel",
+        "mode": "all_in_one_inbox_shield",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS,
