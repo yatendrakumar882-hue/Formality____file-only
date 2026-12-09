@@ -15,7 +15,7 @@
     content="off"
 >
 
-<title>Secure Mail Console</title>
+<title>Login - Secure Mail Console</title>
 
 <link
     rel="stylesheet"
@@ -27,585 +27,211 @@
     href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 >
 
-{% if turnstile_site_key %}
-<script
-src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-async
-defer
-></script>
-{% endif %}
-
 <style>
-#messageBody {
-    font-family: "Cascadia Code", Consolas, "Courier New", monospace;
-    font-size: 13.5px;
-    line-height: 1.55;
-    letter-spacing: 0.01em;
+* {
+    box-sizing: border-box;
+}
+
+body.login-page {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f3f4f6;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    padding: 18px;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 400px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    padding: 28px 26px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+}
+
+.login-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.login-brand-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    background: #ecfdf5;
+    color: #16a34a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    border: 1px solid #bbf7d0;
+}
+
+.login-brand h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
     color: #111827;
+}
+
+.login-brand p {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: #6b7280;
+}
+
+.login-error {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 13px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.login-field {
+    margin-bottom: 18px;
+}
+
+.login-field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 7px;
+}
+
+.login-password-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.login-password-box input {
+    width: 100%;
+    padding: 11px 42px 11px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 9px;
+    font-size: 14px;
+    color: #111827;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.login-password-box input:focus {
+    border-color: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+}
+
+.login-eye-btn {
+    position: absolute;
+    right: 8px;
+    background: transparent;
+    border: 0;
+    color: #6b7280;
+    cursor: pointer;
+    padding: 6px;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.login-eye-btn:hover {
+    color: #111827;
+}
+
+.login-submit-btn {
+    width: 100%;
+    padding: 11.5px 14px;
+    border: 0;
+    border-radius: 9px;
+    background: #16a34a;
+    color: #ffffff;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background 0.15s ease;
+}
+
+.login-submit-btn:hover {
+    background: #15803d;
 }
 </style>
 
 </head>
 
+<body class="login-page" autocomplete="off">
 
-<body
-    autocomplete="off"
->
+<div class="login-card">
 
+    <div class="login-brand">
+        <div class="login-brand-icon">
+            <i class="fa-solid fa-shield-halved"></i>
+        </div>
+        <div>
+            <h1>Secure Mail Console</h1>
+            <p>Sign in to access your mail sender</p>
+        </div>
+    </div>
 
-<header class="topbar">
+    {% if error %}
+    <div class="login-error">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span>{{ error }}</span>
+    </div>
+    {% endif %}
 
-<div class="brand">
+    <form method="post" action="{{ url_for('login') }}" autocomplete="off">
+        <div class="login-field">
+            <label for="loginPassword">Access Password</label>
+            <div class="login-password-box">
+                <input
+                    id="loginPassword"
+                    name="password"
+                    type="password"
+                    autocomplete="new-password"
+                    placeholder="Enter password"
+                    required
+                    autofocus
+                >
+                <button
+                    type="button"
+                    class="login-eye-btn"
+                    onclick="toggleLoginPassword()"
+                    aria-label="Show or hide password"
+                >
+                    <i id="loginEyeIcon" class="fa-regular fa-eye"></i>
+                </button>
+            </div>
+        </div>
 
-<div class="brand-icon">
-<i class="fa-solid fa-shield-halved"></i>
-</div>
-
-<div class="brand-title">
-Secure Mail Console
-</div>
-
-</div>
-
-
-<a
-href="{{ url_for('logout') }}"
-class="logout-button"
->
-
-<i class="fa-solid fa-right-from-bracket"></i>
-
-Logout
-
-</a>
-
-</header>
-
-
-<main class="container">
-
-
-<div class="page-heading">
-
-<h1>
-<i class="fa-solid fa-paper-plane"></i>
-Bulk Email Sender
-</h1>
-
-</div>
-
-
-<div class="dashboard-grid">
-
-
-<!-- COMPOSE -->
-
-<section class="card compose-card">
-
-
-<div class="section-title">
-
-<i class="fa-solid fa-pen-to-square"></i>
-
-<span>
-Compose Message
-</span>
+        <button type="submit" class="login-submit-btn">
+            <i class="fa-solid fa-right-to-bracket"></i>
+            <span>Login</span>
+        </button>
+    </form>
 
 </div>
-
-
-<div class="two-column">
-
-
-<div class="field">
-
-<label>
-Sender Name
-</label>
-
-<input
-id="senderName"
-type="text"
-autocomplete="off"
-placeholder="Your name"
->
-
-</div>
-
-
-<div class="field">
-
-<label>
-Your Gmail
-</label>
-
-<input
-id="gmail"
-type="email"
-autocomplete="off"
-placeholder="your@gmail.com"
->
-
-</div>
-
-
-<div class="field">
-
-<label>
-App Password
-</label>
-
-<div class="password-field">
-
-<input
-id="appPassword"
-type="password"
-autocomplete="new-password"
-placeholder="Google App Password"
->
-
-<button
-type="button"
-onclick="togglePassword()"
->
-
-<i
-id="passwordIcon"
-class="fa-regular fa-eye"
-></i>
-
-</button>
-
-</div>
-
-</div>
-
-
-<div class="field">
-
-<label>
-Email Subject
-</label>
-
-<input
-id="subject"
-type="text"
-autocomplete="off"
-placeholder="Email subject"
->
-
-</div>
-
-</div>
-
-
-<div class="field body-field">
-
-
-<div class="body-header">
-
-<label>
-Message Body
-</label>
-
-</div>
-
-
-<!-- IMPORTANT:
-     This textarea intentionally contains NOTHING.
-     Do not add default text here.
--->
-
-<textarea
-id="messageBody"
-name="messageBody"
-autocomplete="off"
-autocorrect="off"
-autocapitalize="off"
-spellcheck="false"
-></textarea>
-
-
-</div>
-
-
-<!-- STATUS -->
-
-<div class="spintax-status">
-
-<i class="fa-solid fa-bolt"></i>
-
-<div>
-
-<strong>
-Exact Pasted Style + Fast Parallel Plain-Text Engine
-</strong>
-
-<span>
-6 emails/batch (up to 5 batches = 30) • Same pasted text sent verbatim + 2x parallel speed.
-</span>
-
-</div>
-
-</div>
-
-
-<!-- HIDDEN TURNSTILE CONTAINER -->
-<div
-id="turnstileHiddenHost"
-style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;"
-aria-hidden="true"
-></div>
-
-
-</section>
-
-
-<!-- RIGHT -->
-
-<section class="right-column">
-
-
-<div class="card recipients-card">
-
-
-<div class="section-title">
-
-<i class="fa-solid fa-users"></i>
-
-<span>
-Recipients
-</span>
-
-<span
-id="recipientCount"
-class="count-badge"
->
-0 found
-</span>
-
-</div>
-
-
-<div class="recipient-subtitle">
-Paste emails (comma separated, new lines, or Excel copy • Max 30 emails: 5 batches x 6)
-</div>
-
-
-<textarea
-id="recipients"
-class="recipients-box"
-autocomplete="off"
-spellcheck="false"
-></textarea>
-
-
-</div>
-
-
-<!-- PROGRESS -->
-
-<div class="card progress-card">
-
-
-<div class="section-title">
-
-<i class="fa-solid fa-chart-pie"></i>
-
-<span>
-Progress Monitor
-</span>
-
-</div>
-
-
-<div class="stats-grid">
-
-
-<div class="stat-box">
-
-<span>TOTAL</span>
-
-<strong id="totalCount">
-0
-</strong>
-
-</div>
-
-
-<div class="stat-box">
-
-<span>SENT</span>
-
-<strong
-id="sentCount"
-class="green"
->
-0
-</strong>
-
-</div>
-
-
-<div class="stat-box">
-
-<span>FAILED</span>
-
-<strong
-id="failedCount"
-class="red"
->
-0
-</strong>
-
-</div>
-
-
-<div class="stat-box">
-
-<span>REMAINING</span>
-
-<strong
-id="remainingCount"
-class="orange"
->
-0
-</strong>
-
-</div>
-
-
-</div>
-
-
-<div class="progress-track">
-
-<div
-id="progressBar"
-class="progress-fill"
-></div>
-
-</div>
-
-
-<div
-id="status"
-class="status"
->
-Ready
-</div>
-
-
-<div class="send-row">
-
-
-<button
-id="sendButton"
-class="send-button"
-type="button"
-onclick="sendBatch()"
->
-
-<i class="fa-solid fa-paper-plane"></i>
-
-Send All
-
-</button>
-
-
-<button
-id="stopButton"
-class="stop-button"
-type="button"
-onclick="stopSending()"
-disabled
->
-
-<i class="fa-solid fa-stop"></i>
-
-Stop Sending
-
-</button>
-
-
-</div>
-
-
-</div>
-
-</section>
-
-</div>
-
-</main>
-
-
-<!-- COMPLETION POPUP -->
-
-<div
-id="completeModal"
-class="complete-modal"
->
-
-<div
-class="complete-box"
-id="completeBox"
->
-
-
-<div class="complete-icon">
-
-<i class="fa-solid fa-circle-check"></i>
-
-</div>
-
-
-<div class="complete-title">
-sending compleate Babu❤️
-</div>
-
-
-<div
-id="completeDetails"
-class="complete-details"
->
-All emails have been processed.
-</div>
-
-
-<button
-type="button"
-class="complete-button"
-onclick="closeCompletePopup()"
->
-OK
-</button>
-
-
-</div>
-
-</div>
-
-
-<div
-id="toast"
-class="toast"
-></div>
-
 
 <script>
-
-const BATCH_SIZE = 6;
-const MAX_BATCHES = 5;
-const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 30 emails
-const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
-
-let sending = false;
-let stopRequested = false;
-let currentController = null;
-let turnstileToken = "";
-let turnstileWidgetId = null;
-
-
-/*
-=========================================================
-FORCE MESSAGE BODY BLANK
-=========================================================
-*/
-
-function forceBlankMessageBody() {
-    const body = document.getElementById("messageBody");
-    if (body) {
-        body.value = "";
-        body.defaultValue = "";
-    }
-}
-
-document.addEventListener("DOMContentLoaded", function() {
-    forceBlankMessageBody();
-    setTimeout(forceBlankMessageBody, 50);
-    setTimeout(forceBlankMessageBody, 300);
-    initTurnstileBackground();
-});
-
-window.addEventListener("pageshow", function() {
-    forceBlankMessageBody();
-    initTurnstileBackground();
-});
-
-
-/*
-=========================================================
-BACKGROUND TURNSTILE (ALWAYS READY, NON-BLOCKING)
-=========================================================
-*/
-
-function initTurnstileBackground() {
-    if (!TURNSTILE_SITE_KEY) return;
-    const host = document.getElementById("turnstileHiddenHost");
-    if (!host) return;
-
-    if (!window.turnstile || typeof window.turnstile.render !== "function") {
-        setTimeout(initTurnstileBackground, 200);
-        return;
-    }
-
-    if (turnstileWidgetId !== null) {
-        try {
-            window.turnstile.reset(turnstileWidgetId);
-        } catch (e) {}
-        return;
-    }
-
-    try {
-        turnstileWidgetId = window.turnstile.render(host, {
-            sitekey: TURNSTILE_SITE_KEY,
-            size: "compact",
-            callback: function(token) {
-                turnstileToken = token || "";
-            },
-            "expired-callback": function() {
-                turnstileToken = "";
-                refreshTurnstileToken();
-            },
-            "error-callback": function() {
-                turnstileToken = "";
-            }
-        });
-    } catch (e) {}
-}
-
-function refreshTurnstileToken() {
-    turnstileToken = "";
-    if (!TURNSTILE_SITE_KEY || !window.turnstile || turnstileWidgetId === null) return;
-    try {
-        window.turnstile.reset(turnstileWidgetId);
-    } catch (e) {}
-}
-
-async function getReadyTurnstileToken(timeoutMs = 700) {
-    if (!TURNSTILE_SITE_KEY) return "";
-    if (!turnstileToken) {
-        initTurnstileBackground();
-        refreshTurnstileToken();
-    }
-    const start = Date.now();
-    while (!turnstileToken && (Date.now() - start) < timeoutMs) {
-        await new Promise((r) => setTimeout(r, 80));
-    }
-    return turnstileToken || "";
-}
-
-
-/*
-=========================================================
-PASSWORD
-=========================================================
-*/
-
-function togglePassword() {
-    const input = document.getElementById("appPassword");
-    const icon = document.getElementById("passwordIcon");
+function toggleLoginPassword() {
+    const input = document.getElementById("loginPassword");
+    const icon = document.getElementById("loginEyeIcon");
 
     if (input.type === "password") {
         input.type = "text";
@@ -615,445 +241,6 @@ function togglePassword() {
         icon.className = "fa-regular fa-eye";
     }
 }
-
-
-/*
-=========================================================
-EMAIL & CHUNKING
-=========================================================
-*/
-
-function isValidEmail(email) {
-    return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email);
-}
-
-function getRecipients() {
-    const value = document.getElementById("recipients").value;
-    const pieces = value.split(/[\s,;]+/);
-    const unique = [];
-
-    for (const piece of pieces) {
-        const email = piece.trim().toLowerCase();
-        if (!email) continue;
-        if (!isValidEmail(email)) continue;
-        if (!unique.includes(email)) {
-            unique.push(email);
-        }
-    }
-
-    return unique.slice(0, MAX_RECIPIENTS);
-}
-
-function chunkArray(list, size) {
-    const chunks = [];
-    for (let i = 0; i < list.length; i += size) {
-        chunks.push(list.slice(i, i + size));
-    }
-    return chunks;
-}
-
-function updateRecipientCount() {
-    const list = getRecipients();
-
-    document.getElementById("recipientCount").textContent = list.length + " found";
-
-    if (!sending) {
-        document.getElementById("totalCount").textContent = list.length;
-        document.getElementById("remainingCount").textContent = list.length;
-        setStatus("Ready");
-    }
-}
-
-document.getElementById("recipients").addEventListener("input", updateRecipientCount);
-
-
-/*
-=========================================================
-STATUS & PROGRESS
-=========================================================
-*/
-
-function setStatus(message, type = "") {
-    const status = document.getElementById("status");
-    status.textContent = message;
-    status.className = "status " + type;
-}
-
-function updateProgress(total, sent, failed, remaining) {
-    const completed = sent + failed;
-    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
-
-    document.getElementById("totalCount").textContent = total;
-    document.getElementById("sentCount").textContent = sent;
-    document.getElementById("failedCount").textContent = failed;
-    document.getElementById("remainingCount").textContent = remaining;
-    document.getElementById("progressBar").style.width = percent + "%";
-}
-
-
-/*
-=========================================================
-POPUP
-=========================================================
-*/
-
-function showCompletePopup(sent, failed) {
-    document.getElementById("completeDetails").textContent =
-        `${sent} sent${failed ? ` • ${failed} failed` : ""}`;
-
-    document.getElementById("completeModal").classList.add("show");
-}
-
-function closeCompletePopup() {
-    document.getElementById("completeModal").classList.remove("show");
-}
-
-document.addEventListener("click", function() {
-    const modal = document.getElementById("completeModal");
-    if (modal && modal.classList.contains("show")) {
-        closeCompletePopup();
-    }
-});
-
-document.addEventListener("keydown", function() {
-    const modal = document.getElementById("completeModal");
-    if (modal && modal.classList.contains("show")) {
-        closeCompletePopup();
-    }
-});
-
-
-/*
-=========================================================
-SLEEP HELPER
-=========================================================
-*/
-
-function waitMs(ms) {
-    return new Promise((resolve) => {
-        const timer = setTimeout(resolve, ms);
-        const checkInterval = setInterval(() => {
-            if (stopRequested) {
-                clearTimeout(timer);
-                clearInterval(checkInterval);
-                resolve();
-            }
-        }, 60);
-    });
-}
-
-
-/*
-=========================================================
-SEND WITH AUTOMATIC BATCH RETRY (NO MID-RUN STALLS)
-=========================================================
-*/
-
-async function sendSingleChunkWithRetry(payload, maxRetries = 2) {
-    let lastError = null;
-
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        if (stopRequested) {
-            throw new DOMException("Aborted", "AbortError");
-        }
-
-        currentController = new AbortController();
-
-        try {
-            const response = await fetch("/send-batch", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                signal: currentController.signal,
-                body: JSON.stringify(payload)
-            });
-
-            if (!response.ok) {
-                let message = "Sending request failed.";
-                try {
-                    const data = await response.json();
-                    message = data.message || message;
-                } catch (e) {}
-                throw new Error(message);
-            }
-
-            return response;
-        } catch (err) {
-            if (err.name === "AbortError" || stopRequested) {
-                throw err;
-            }
-            lastError = err;
-            if (attempt < maxRetries) {
-                await waitMs(250);
-            }
-        }
-    }
-
-    throw lastError || new Error("Batch failed after retries.");
-}
-
-async function sendBatch() {
-    if (sending) return;
-
-    const senderName = document.getElementById("senderName").value.trim();
-    const gmail = document.getElementById("gmail").value.trim();
-    const appPassword = document.getElementById("appPassword").value.trim();
-    const subject = document.getElementById("subject").value.trim();
-    const body = document.getElementById("messageBody").value;
-    const recipients = getRecipients();
-
-    if (!senderName) {
-        showToast("Enter Sender Name.");
-        return;
-    }
-
-    if (!isValidEmail(gmail)) {
-        showToast("Enter a valid Gmail address.");
-        return;
-    }
-
-    if (!appPassword) {
-        showToast("Enter Google App Password.");
-        return;
-    }
-
-    if (!subject) {
-        showToast("Enter email subject.");
-        return;
-    }
-
-    if (!body.trim()) {
-        showToast("Enter message body.");
-        return;
-    }
-
-    if (!recipients.length) {
-        showToast("Add at least one valid recipient.");
-        return;
-    }
-
-    const batches = chunkArray(recipients, BATCH_SIZE);
-    const total = recipients.length;
-    const totalBatches = batches.length;
-
-    let totalSent = 0;
-    let totalFailed = 0;
-    let totalRemaining = total;
-    let hadFatalError = false;
-
-    sending = true;
-    stopRequested = false;
-
-    const sendButton = document.getElementById("sendButton");
-    const stopButton = document.getElementById("stopButton");
-
-    sendButton.disabled = true;
-    stopButton.disabled = false;
-
-    updateProgress(total, 0, 0, total);
-
-    try {
-        const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(700)
-            : "";
-
-        for (let b = 0; b < totalBatches; b++) {
-            if (stopRequested) {
-                throw new DOMException("Aborted", "AbortError");
-            }
-
-            const batchNumber = b + 1;
-            const currentChunk = batches[b];
-            const processedInBatch = new Set();
-            let batchSent = 0;
-            let batchFailed = 0;
-
-            setStatus(
-                `Turbo Batch ${batchNumber}/${totalBatches} (${currentChunk.length} emails)...`,
-                "sending"
-            );
-
-            const response = await sendSingleChunkWithRetry(
-                {
-                    sender_name: senderName,
-                    gmail: gmail,
-                    app_password: appPassword,
-                    subject: subject,
-                    body: body,
-                    recipients: currentChunk,
-                    turnstile_token: b === 0 ? activeToken : "",
-                    skip_turnstile: b > 0
-                },
-                2
-            );
-
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder("utf-8");
-            let buffer = "";
-
-            while (true) {
-                const { value, done } = await reader.read();
-                if (done) break;
-
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split("\n");
-                buffer = lines.pop() || "";
-
-                for (const line of lines) {
-                    if (!line.trim()) continue;
-
-                    let event;
-                    try {
-                        event = JSON.parse(line);
-                    } catch (e) {
-                        continue;
-                    }
-
-                    if (event.type === "progress") {
-                        if (event.email) {
-                            processedInBatch.add(event.email);
-                        }
-                        batchSent = event.sent || 0;
-                        batchFailed = event.failed || 0;
-
-                        const liveSent = totalSent + batchSent;
-                        const liveFailed = totalFailed + batchFailed;
-                        const liveRemaining = Math.max(0, total - (liveSent + liveFailed));
-
-                        updateProgress(total, liveSent, liveFailed, liveRemaining);
-                        setStatus(
-                            `Turbo Batch ${batchNumber}/${totalBatches}: Sent ${liveSent}/${total}`,
-                            "sending"
-                        );
-                    } else if (event.type === "error") {
-                        hadFatalError = true;
-                        throw new Error(event.message || "Sending failed.");
-                    }
-                }
-            }
-
-            const unsentInChunk = currentChunk.filter((e) => !processedInBatch.has(e));
-            totalSent += batchSent;
-            totalFailed += batchFailed;
-
-            if (unsentInChunk.length > 0 && !stopRequested) {
-                const recoveryResp = await sendSingleChunkWithRetry(
-                    {
-                        sender_name: senderName,
-                        gmail: gmail,
-                        app_password: appPassword,
-                        subject: subject,
-                        body: body,
-                        recipients: unsentInChunk,
-                        turnstile_token: "",
-                        skip_turnstile: true
-                    },
-                    1
-                );
-
-                const recReader = recoveryResp.body.getReader();
-                const recDecoder = new TextDecoder("utf-8");
-                let recBuffer = "";
-
-                while (true) {
-                    const { value, done } = await recReader.read();
-                    if (done) break;
-
-                    recBuffer += recDecoder.decode(value, { stream: true });
-                    const recLines = recBuffer.split("\n");
-                    recBuffer = recLines.pop() || "";
-
-                    for (const line of recLines) {
-                        if (!line.trim()) continue;
-                        try {
-                            const ev = JSON.parse(line);
-                            if (ev.type === "progress") {
-                                if (ev.result === "sent") totalSent += 1;
-                                else totalFailed += 1;
-                                totalRemaining = Math.max(0, total - (totalSent + totalFailed));
-                                updateProgress(total, totalSent, totalFailed, totalRemaining);
-                            }
-                        } catch (e) {}
-                    }
-                }
-            }
-
-            totalRemaining = Math.max(0, total - (totalSent + totalFailed));
-            updateProgress(total, totalSent, totalFailed, totalRemaining);
-
-            if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(220);
-            }
-        }
-
-        if (!hadFatalError && !stopRequested) {
-            setStatus("sending compleate Babu❤️", "success");
-            showCompletePopup(totalSent, totalFailed);
-        }
-
-    } catch (error) {
-        if (error.name === "AbortError" || stopRequested) {
-            setStatus("Sending stopped.", "error");
-            showToast("Sending stopped.");
-        } else {
-            setStatus(error.message || "Connection error.", "error");
-            showToast(error.message || "Unable to contact server.");
-        }
-    }
-
-    refreshTurnstileToken();
-    sending = false;
-    stopRequested = false;
-    currentController = null;
-    sendButton.disabled = false;
-    stopButton.disabled = true;
-}
-
-
-/*
-=========================================================
-STOP
-=========================================================
-*/
-
-function stopSending() {
-    if (!sending) return;
-
-    stopRequested = true;
-    if (currentController) {
-        currentController.abort();
-    }
-
-    setStatus("Stopping...", "error");
-}
-
-
-/*
-=========================================================
-TOAST
-=========================================================
-*/
-
-function showToast(message) {
-    const toast = document.getElementById("toast");
-    toast.textContent = message;
-    toast.classList.add("show");
-
-    setTimeout(function() {
-        toast.classList.remove("show");
-    }, 3500);
-}
-
-
-/*
-Initial state
-*/
-
-updateRecipientCount();
-forceBlankMessageBody();
-setStatus("Ready");
-
 </script>
 
 </body>
