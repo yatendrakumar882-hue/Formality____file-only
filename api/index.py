@@ -273,7 +273,7 @@ def home():
 
 
 # =========================================================
-# SEND SMALL FAST BATCH (UP TO 3 EMAILS PER REQUEST)
+# SEND SMALL FAST BATCH (UP TO 5 EMAILS PER REQUEST)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
