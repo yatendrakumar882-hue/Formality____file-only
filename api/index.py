@@ -1,13 +1,11 @@
 from flask import (
     Flask, render_template, request, jsonify,
-    redirect, url_for, session, Response,
-    stream_with_context
+    redirect, url_for, session, Response
 )
 import smtplib
 import ssl
 import re
 import os
-import json
 import secrets
 import time
 import html as html_lib
@@ -46,8 +44,8 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 6
-MAX_BATCHES = 5
+BATCH_SIZE = 3
+MAX_BATCHES = 10
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
 
 
@@ -141,8 +139,8 @@ def verify_turnstile(token, remote_ip=None):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=4) as resp:
-            json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            resp.read()
         return True, None
     except Exception:
         return True, None
@@ -167,17 +165,53 @@ def build_simple_plain_message(sender_name, sender_gmail, recipient, subject, bo
     return msg
 
 
-def connect_gmail_smtp(gmail, app_password):
-    context = ssl.create_default_context()
-    server = smtplib.SMTP_SSL(
-        "smtp.gmail.com",
-        465,
-        context=context,
-        timeout=12
+def send_single_email_reliable(gmail, app_password, sender_name, recipient, subject, body):
+    message = build_simple_plain_message(
+        sender_name=sender_name,
+        sender_gmail=gmail,
+        recipient=recipient,
+        subject=subject,
+        body=body
     )
-    server.ehlo()
-    server.login(gmail, app_password)
-    return server
+    raw_msg = message.as_string()
+    context = ssl.create_default_context()
+    last_error = None
+
+    for attempt in range(3):
+        server = None
+        try:
+            server = smtplib.SMTP_SSL(
+                "smtp.gmail.com",
+                465,
+                context=context,
+                timeout=8
+            )
+            server.ehlo()
+            server.login(gmail, app_password)
+            server.sendmail(gmail, [recipient], raw_msg)
+            try:
+                server.quit()
+            except Exception:
+                pass
+            return True, None
+        except smtplib.SMTPAuthenticationError as auth_exc:
+            if server is not None:
+                try:
+                    server.quit()
+                except Exception:
+                    pass
+            return False, f"AUTH_ERROR: {auth_exc}"
+        except Exception as exc:
+            last_error = str(exc)
+            if server is not None:
+                try:
+                    server.close()
+                except Exception:
+                    pass
+            if attempt < 2:
+                time.sleep(0.08)
+
+    return False, last_error or "SMTP send failed"
 
 
 # =========================================================
@@ -239,7 +273,7 @@ def home():
 
 
 # =========================================================
-# SEND SINGLE BATCH (SEQUENTIAL SINGLE CONNECTION, FAST)
+# SEND SMALL FAST BATCH (UP TO 3 EMAILS PER REQUEST)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
@@ -294,154 +328,39 @@ def send_batch():
         remote_ip = request.headers.get("X-Forwarded-For", request.remote_addr)
         verify_turnstile(turnstile_token, remote_ip)
 
-    @stream_with_context
-    def generate():
-        total = len(clean_recipients)
-        sent_count = 0
-        failed_count = 0
-        remaining = total
-        server = None
+    sent_list = []
+    failed_list = []
 
-        yield (
-            json.dumps({
-                "type": "start",
-                "total": total,
-                "sent": 0,
-                "failed": 0,
-                "remaining": total
-            }) + "\n"
+    for recipient in clean_recipients:
+        ok, err_text = send_single_email_reliable(
+            gmail=gmail,
+            app_password=app_password,
+            sender_name=sender_name,
+            recipient=recipient,
+            subject=subject,
+            body=body
         )
 
-        try:
-            server = connect_gmail_smtp(gmail, app_password)
+        if err_text and err_text.startswith("AUTH_ERROR:"):
+            return jsonify({
+                "success": False,
+                "auth_error": True,
+                "message": "Gmail authentication failed. Check Gmail and App Password.",
+                "sent": sent_list,
+                "failed": failed_list
+            }), 401
 
-            for recipient in clean_recipients:
-                message = build_simple_plain_message(
-                    sender_name=sender_name,
-                    sender_gmail=gmail,
-                    recipient=recipient,
-                    subject=subject,
-                    body=body
-                )
+        if ok:
+            sent_list.append(recipient)
+        else:
+            failed_list.append({"email": recipient, "error": err_text or "Send failed"})
 
-                sent_ok = False
-                err_text = None
-
-                for attempt in range(3):
-                    try:
-                        if server is None:
-                            server = connect_gmail_smtp(gmail, app_password)
-                        server.sendmail(gmail, [recipient], message.as_string())
-                        sent_ok = True
-                        err_text = None
-                        break
-                    except smtplib.SMTPAuthenticationError as auth_exc:
-                        err_text = f"AUTH_ERROR: {auth_exc}"
-                        break
-                    except Exception as exc:
-                        err_text = str(exc)
-                        try:
-                            if server is not None:
-                                server.quit()
-                        except Exception:
-                            pass
-                        server = None
-                        if attempt < 2:
-                            time.sleep(0.1)
-
-                if err_text and err_text.startswith("AUTH_ERROR:"):
-                    yield (
-                        json.dumps({
-                            "type": "error",
-                            "message": "Gmail authentication failed. Check Gmail and App Password.",
-                            "total": total,
-                            "sent": sent_count,
-                            "failed": failed_count,
-                            "remaining": remaining
-                        }) + "\n"
-                    )
-                    return
-
-                if sent_ok:
-                    sent_count += 1
-                    remaining -= 1
-                    yield (
-                        json.dumps({
-                            "type": "progress",
-                            "email": recipient,
-                            "result": "sent",
-                            "total": total,
-                            "sent": sent_count,
-                            "failed": failed_count,
-                            "remaining": remaining
-                        }) + "\n"
-                    )
-                else:
-                    failed_count += 1
-                    remaining -= 1
-                    yield (
-                        json.dumps({
-                            "type": "progress",
-                            "email": recipient,
-                            "result": "failed",
-                            "error": err_text,
-                            "total": total,
-                            "sent": sent_count,
-                            "failed": failed_count,
-                            "remaining": remaining
-                        }) + "\n"
-                    )
-
-        except smtplib.SMTPAuthenticationError:
-            yield (
-                json.dumps({
-                    "type": "error",
-                    "message": "Gmail authentication failed. Check Gmail and App Password.",
-                    "total": total,
-                    "sent": sent_count,
-                    "failed": failed_count,
-                    "remaining": remaining
-                }) + "\n"
-            )
-            return
-        except Exception as exc:
-            yield (
-                json.dumps({
-                    "type": "error",
-                    "message": str(exc),
-                    "total": total,
-                    "sent": sent_count,
-                    "failed": failed_count,
-                    "remaining": remaining
-                }) + "\n"
-            )
-            return
-        finally:
-            if server is not None:
-                try:
-                    server.quit()
-                except Exception:
-                    pass
-
-        yield (
-            json.dumps({
-                "type": "batch_complete",
-                "success": True,
-                "total": total,
-                "sent": sent_count,
-                "failed": failed_count,
-                "remaining": remaining
-            }) + "\n"
-        )
-
-    return Response(
-        generate(),
-        content_type="application/x-ndjson; charset=utf-8",
-        headers={
-            "Cache-Control": "no-cache, no-transform",
-            "X-Accel-Buffering": "no"
-        }
-    )
+    return jsonify({
+        "success": True,
+        "total": len(clean_recipients),
+        "sent": sent_list,
+        "failed": failed_list
+    })
 
 
 # =========================================================
@@ -454,7 +373,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "simple_clean_plain_text",
+        "mode": "reliable_micro_batch_plain_text",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS
