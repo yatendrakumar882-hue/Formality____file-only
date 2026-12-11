@@ -228,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Simple Plain-Text + Uninterrupted Delivery Engine
+Simple Plain-Text + Continuous Fast Delivery
 </strong>
 
 <span>
-6 emails/step (up to 30) • Zero modification, auto-retry &amp; fast uninterrupted inbox delivery.
+6 emails/step (up to 25) • Zero modification, session reuse, instant retry &amp; fast inbox delivery.
 </span>
 
 </div>
@@ -278,7 +278,7 @@ class="count-badge"
 
 
 <div class="recipient-subtitle">
-Paste emails (comma separated, new lines, or Excel copy • Max 30 emails)
+Paste emails (comma separated, new lines, or Excel copy • Max 25 emails)
 </div>
 
 
@@ -486,8 +486,7 @@ class="toast"
 <script>
 
 const BATCH_SIZE = 6;
-const MAX_BATCHES = 5;
-const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 30 emails
+const MAX_RECIPIENTS = 25;
 const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
 
 let sending = false;
@@ -573,7 +572,7 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function getReadyTurnstileToken(timeoutMs = 500) {
+async function getReadyTurnstileToken(timeoutMs = 350) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
         initTurnstileBackground();
@@ -581,7 +580,7 @@ async function getReadyTurnstileToken(timeoutMs = 500) {
     }
     const start = Date.now();
     while (!turnstileToken && (Date.now() - start) < timeoutMs) {
-        await new Promise((r) => setTimeout(r, 70));
+        await new Promise((r) => setTimeout(r, 60));
     }
     return turnstileToken || "";
 }
@@ -728,18 +727,18 @@ function waitMs(ms) {
                 clearInterval(checkInterval);
                 resolve();
             }
-        }, 50);
+        }, 40);
     });
 }
 
 
 /*
 =========================================================
-RELIABLE REQUEST WITH AUTO RETRY (NO STALLS)
+CONTINUOUS FAST BATCH SENDER WITH RETRY
 =========================================================
 */
 
-async function postBatchWithRetry(payload, maxRetries = 4) {
+async function postBatchWithRetry(payload, maxRetries = 6) {
     let lastError = null;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -752,7 +751,7 @@ async function postBatchWithRetry(payload, maxRetries = 4) {
             if (currentController) {
                 currentController.abort();
             }
-        }, 25000);
+        }, 12000);
 
         try {
             const response = await fetch("/send-batch", {
@@ -789,7 +788,7 @@ async function postBatchWithRetry(payload, maxRetries = 4) {
             }
             lastError = err;
             if (attempt < maxRetries) {
-                await waitMs(120);
+                await waitMs(60);
             }
         }
     }
@@ -858,7 +857,7 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(500)
+            ? await getReadyTurnstileToken(350)
             : "";
 
         for (let b = 0; b < totalBatches; b++) {
@@ -870,7 +869,7 @@ async function sendBatch() {
             const currentChunk = batches[b];
 
             setStatus(
-                `Sending ${totalSent}/${total} (Batch ${batchNumber}/${totalBatches})...`,
+                `Sending ${totalSent}/${total} (${batchNumber}/${totalBatches})...`,
                 "sending"
             );
 
@@ -897,12 +896,12 @@ async function sendBatch() {
 
             updateProgress(total, totalSent, totalFailed, totalRemaining);
             setStatus(
-                `Sent ${totalSent}/${total} (Batch ${batchNumber}/${totalBatches})...`,
+                `Sent ${totalSent}/${total} (${batchNumber}/${totalBatches})...`,
                 "sending"
             );
 
             if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(80);
+                await waitMs(40);
             }
         }
 
