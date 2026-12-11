@@ -44,7 +44,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 3
+BATCH_SIZE = 5
 MAX_BATCHES = 10
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
 
