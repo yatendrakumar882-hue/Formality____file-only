@@ -44,8 +44,8 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 6
-MAX_BATCHES = 5
+BATCH_SIZE = 3
+MAX_BATCHES = 10
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
 
 
@@ -147,10 +147,10 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# CLEAN PLAIN-TEXT MESSAGE (NO MODIFICATION)
+# INBOX-FRIENDLY PLAIN-TEXT MESSAGE (EXACT TEXT KEPT)
 # =========================================================
 
-def build_plain_message(sender_name, sender_gmail, recipient, subject, body):
+def build_inbox_plain_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     clean_body = body.replace("\r\n", "\n").replace("\r", "\n")
@@ -250,7 +250,7 @@ def home():
 
 
 # =========================================================
-# SEND FAST SEQUENTIAL BATCH (UP TO 6 EMAILS PER REQUEST)
+# SEND INBOX-FOCUSED BATCH (UP TO 3 EMAILS PER REQUEST)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
@@ -312,8 +312,8 @@ def send_batch():
     try:
         server = open_smtp_session(gmail, app_password)
 
-        for recipient in clean_recipients:
-            message = build_plain_message(
+        for idx, recipient in enumerate(clean_recipients):
+            message = build_inbox_plain_message(
                 sender_name=sender_name,
                 sender_gmail=gmail,
                 recipient=recipient,
@@ -346,7 +346,7 @@ def send_batch():
                     close_smtp_quietly(server)
                     server = None
                     if attempt == 0:
-                        time.sleep(0.03)
+                        time.sleep(0.05)
 
             if sent_ok:
                 sent_list.append(recipient)
@@ -355,6 +355,9 @@ def send_batch():
                     "email": recipient,
                     "error": last_err or "SMTP send failed"
                 })
+
+            if idx < len(clean_recipients) - 1:
+                time.sleep(0.15)
 
     except smtplib.SMTPAuthenticationError:
         close_smtp_quietly(server)
@@ -375,7 +378,7 @@ def send_batch():
             s_conn = None
             try:
                 s_conn = open_smtp_session(gmail, app_password)
-                msg = build_plain_message(
+                msg = build_inbox_plain_message(
                     sender_name=sender_name,
                     sender_gmail=gmail,
                     recipient=recipient,
@@ -421,7 +424,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "fast_clean_plain_text",
+        "mode": "inbox_friendly_plain_text",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS
