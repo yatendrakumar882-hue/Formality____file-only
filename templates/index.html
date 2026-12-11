@@ -228,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Simple Plain-Text + Uninterrupted Delivery Engine
+Fast Clean Plain-Text Delivery Engine
 </strong>
 
 <span>
-6 emails/step (up to 30) • Zero modification, auto-retry &amp; fast uninterrupted inbox delivery.
+6 emails/batch (up to 5 batches = 30) • Clean plain text, zero modification &amp; fast inbox delivery.
 </span>
 
 </div>
@@ -278,7 +278,7 @@ class="count-badge"
 
 
 <div class="recipient-subtitle">
-Paste emails (comma separated, new lines, or Excel copy • Max 30 emails)
+Paste emails (comma separated, new lines, or Excel copy • Max 30 emails: 5 batches x 6)
 </div>
 
 
@@ -451,7 +451,7 @@ id="completeBox"
 
 
 <div class="complete-title">
-sending compleate ❤️
+sending compleate Babu❤️
 </div>
 
 
@@ -573,7 +573,7 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function getReadyTurnstileToken(timeoutMs = 500) {
+async function getReadyTurnstileToken(timeoutMs = 300) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
         initTurnstileBackground();
@@ -581,7 +581,7 @@ async function getReadyTurnstileToken(timeoutMs = 500) {
     }
     const start = Date.now();
     while (!turnstileToken && (Date.now() - start) < timeoutMs) {
-        await new Promise((r) => setTimeout(r, 70));
+        await new Promise((r) => setTimeout(r, 50));
     }
     return turnstileToken || "";
 }
@@ -728,18 +728,18 @@ function waitMs(ms) {
                 clearInterval(checkInterval);
                 resolve();
             }
-        }, 50);
+        }, 30);
     });
 }
 
 
 /*
 =========================================================
-RELIABLE REQUEST WITH AUTO RETRY (NO STALLS)
+FAST BATCH SENDER WITH RETRY
 =========================================================
 */
 
-async function postBatchWithRetry(payload, maxRetries = 6) {
+async function postBatchWithRetry(payload, maxRetries = 4) {
     let lastError = null;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -752,7 +752,7 @@ async function postBatchWithRetry(payload, maxRetries = 6) {
             if (currentController) {
                 currentController.abort();
             }
-        }, 25000);
+        }, 16000);
 
         try {
             const response = await fetch("/send-batch", {
@@ -789,7 +789,7 @@ async function postBatchWithRetry(payload, maxRetries = 6) {
             }
             lastError = err;
             if (attempt < maxRetries) {
-                await waitMs(120);
+                await waitMs(40);
             }
         }
     }
@@ -858,7 +858,7 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(500)
+            ? await getReadyTurnstileToken(300)
             : "";
 
         for (let b = 0; b < totalBatches; b++) {
@@ -902,12 +902,12 @@ async function sendBatch() {
             );
 
             if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(80);
+                await waitMs(25);
             }
         }
 
         if (!stopRequested) {
-            setStatus("sending compleate ❤️", "success");
+            setStatus("sending compleate Babu❤️", "success");
             showCompletePopup(totalSent, totalFailed);
         }
 
