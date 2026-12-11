@@ -228,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Inbox-Friendly Plain-Text Delivery Engine
+Fast &amp; Reliable Plain-Text Delivery Engine
 </strong>
 
 <span>
-3 emails/step (up to 30) • Exact plain text, clean headers &amp; steady delivery.
+5 emails/step (up to 6 steps = 30) • Fast steady pace, auto-reconnect &amp; clean plain text.
 </span>
 
 </div>
@@ -485,8 +485,8 @@ class="toast"
 
 <script>
 
-const BATCH_SIZE = 3;
-const MAX_BATCHES = 10;
+const BATCH_SIZE = 5;
+const MAX_BATCHES = 6;
 const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 30 emails
 const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
 
@@ -573,7 +573,7 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function getReadyTurnstileToken(timeoutMs = 350) {
+async function getReadyTurnstileToken(timeoutMs = 300) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
         initTurnstileBackground();
@@ -735,7 +735,7 @@ function waitMs(ms) {
 
 /*
 =========================================================
-RELIABLE BATCH SENDER WITH RETRY
+FAST RESILIENT BATCH SENDER WITH RETRY
 =========================================================
 */
 
@@ -752,7 +752,7 @@ async function postBatchWithRetry(payload, maxRetries = 4) {
             if (currentController) {
                 currentController.abort();
             }
-        }, 16000);
+        }, 18000);
 
         try {
             const response = await fetch("/send-batch", {
@@ -858,7 +858,7 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(350)
+            ? await getReadyTurnstileToken(300)
             : "";
 
         for (let b = 0; b < totalBatches; b++) {
@@ -902,7 +902,7 @@ async function sendBatch() {
             );
 
             if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(120);
+                await waitMs(150);
             }
         }
 
