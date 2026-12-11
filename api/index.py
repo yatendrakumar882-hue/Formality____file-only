@@ -33,6 +33,15 @@ application = app
 _secret = os.environ.get("SESSION_SECRET", "").strip()
 app.secret_key = _secret if _secret else "vercel-fallback-session-secret-key"
 
+# Secure cookie settings for HTTPS deployments like Vercel
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=bool(
+        os.environ.get("VERCEL", "") or os.environ.get("HTTPS_ONLY", "1") == "1"
+    )
+)
+
 TURNSTILE_SITE_KEY = os.environ.get(
     "TURNSTILE_SITE_KEY",
     ""
@@ -44,9 +53,10 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 3
-MAX_BATCHES = 10
+BATCH_SIZE = 5
+MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
+PER_EMAIL_PACE_SEC = 0.18
 
 
 EMAIL_RE = re.compile(
@@ -147,7 +157,7 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# INBOX-FRIENDLY PLAIN-TEXT MESSAGE (EXACT TEXT KEPT)
+# CLEAN PLAIN-TEXT MESSAGE (EXACT TEXT KEPT)
 # =========================================================
 
 def build_inbox_plain_message(sender_name, sender_gmail, recipient, subject, body):
@@ -208,7 +218,9 @@ def login():
             configured_password = get_login_password()
 
             if secrets.compare_digest(password, configured_password):
+                session.clear()
                 session["authenticated"] = True
+                session.permanent = True
                 return redirect(url_for("home"))
             else:
                 error = "Incorrect password."
@@ -250,7 +262,7 @@ def home():
 
 
 # =========================================================
-# SEND INBOX-FOCUSED BATCH (UP TO 3 EMAILS PER REQUEST)
+# ROBUST FAST BATCH SENDER (UP TO 5 EMAILS PER REQUEST)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
@@ -261,28 +273,39 @@ def send_batch():
             "message": "Authentication required."
         }), 401
 
-    data = request.get_json(silent=True) or {}
+    if not request.is_json:
+        return jsonify({
+            "success": False,
+            "message": "Request must be JSON."
+        }), 415
 
-    sender_name = str(data.get("sender_name", "")).strip()
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({
+            "success": False,
+            "message": "Invalid JSON payload."
+        }), 400
+
+    sender_name = re.sub(r"[\r\n]+", " ", str(data.get("sender_name", ""))).strip()
     gmail = str(data.get("gmail", "")).strip().lower()
     app_password = str(data.get("app_password", "")).replace(" ", "").strip()
-    subject = str(data.get("subject", "")).strip()
+    subject = re.sub(r"[\r\n]+", " ", str(data.get("subject", ""))).strip()
     body = str(data.get("body", ""))
     recipients = data.get("recipients", [])
     turnstile_token = str(data.get("turnstile_token", "")).strip()
     skip_turnstile = bool(data.get("skip_turnstile", False))
 
-    if not sender_name:
-        return jsonify({"success": False, "message": "Sender Name is required."}), 400
+    if not sender_name or len(sender_name) > 120:
+        return jsonify({"success": False, "message": "Enter a valid Sender Name."}), 400
 
     if not valid_email(gmail):
         return jsonify({"success": False, "message": "Enter a valid Gmail address."}), 400
 
-    if not app_password:
-        return jsonify({"success": False, "message": "Google App Password is required."}), 400
+    if not app_password or len(app_password) < 8:
+        return jsonify({"success": False, "message": "Enter a valid Google App Password."}), 400
 
-    if not subject:
-        return jsonify({"success": False, "message": "Email subject is required."}), 400
+    if not subject or len(subject) > 250:
+        return jsonify({"success": False, "message": "Enter a valid email subject."}), 400
 
     if not body.strip():
         return jsonify({"success": False, "message": "Message body is required."}), 400
@@ -292,7 +315,9 @@ def send_batch():
 
     clean_recipients = []
     for item in recipients:
-        email = str(item).strip().lower()
+        if not isinstance(item, (str, bytes)):
+            continue
+        email = item.decode("utf-8", errors="ignore").strip().lower() if isinstance(item, bytes) else item.strip().lower()
         if valid_email(email) and email not in clean_recipients:
             clean_recipients.append(email)
 
@@ -356,8 +381,8 @@ def send_batch():
                     "error": last_err or "SMTP send failed"
                 })
 
-            if idx < len(clean_recipients) - 1:
-                time.sleep(0.15)
+            if idx < len(clean_recipients) - 1 and PER_EMAIL_PACE_SEC > 0:
+                time.sleep(PER_EMAIL_PACE_SEC)
 
     except smtplib.SMTPAuthenticationError:
         close_smtp_quietly(server)
@@ -424,7 +449,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "inbox_friendly_plain_text",
+        "mode": "fast_balanced_plain_text",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS
