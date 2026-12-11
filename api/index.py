@@ -139,7 +139,7 @@ def verify_turnstile(token, remote_ip=None):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=6) as resp:
             resp.read()
         return True, None
     except Exception:
@@ -273,7 +273,7 @@ def home():
 
 
 # =========================================================
-# SEND SMALL FAST BATCH (UP TO 5 EMAILS PER REQUEST)
+# SEND SMALL FAST BATCH (UP TO 6 EMAILS PER REQUEST)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
