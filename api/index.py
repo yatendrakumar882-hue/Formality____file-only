@@ -139,7 +139,7 @@ def verify_turnstile(token, remote_ip=None):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp:
             resp.read()
         return True, None
     except Exception:
@@ -177,7 +177,7 @@ def send_single_email_reliable(gmail, app_password, sender_name, recipient, subj
     context = ssl.create_default_context()
     last_error = None
 
-    for attempt in range(3):
+    for attempt in range(5):
         server = None
         try:
             server = smtplib.SMTP_SSL(
