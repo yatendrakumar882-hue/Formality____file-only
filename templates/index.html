@@ -228,11 +228,11 @@ spellcheck="false"
 <div>
 
 <strong>
-Fast Clean Plain-Text Delivery Engine
+Inbox-Friendly Plain-Text Delivery Engine
 </strong>
 
 <span>
-6 emails/batch (up to 5 batches = 30) • Clean plain text, zero modification &amp; fast inbox delivery.
+3 emails/step (up to 30) • Exact plain text, clean headers &amp; steady delivery.
 </span>
 
 </div>
@@ -278,7 +278,7 @@ class="count-badge"
 
 
 <div class="recipient-subtitle">
-Paste emails (comma separated, new lines, or Excel copy • Max 30 emails: 5 batches x 6)
+Paste emails (comma separated, new lines, or Excel copy • Max 30 emails)
 </div>
 
 
@@ -485,8 +485,8 @@ class="toast"
 
 <script>
 
-const BATCH_SIZE = 6;
-const MAX_BATCHES = 5;
+const BATCH_SIZE = 3;
+const MAX_BATCHES = 10;
 const MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES; // 30 emails
 const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
 
@@ -573,7 +573,7 @@ function refreshTurnstileToken() {
     } catch (e) {}
 }
 
-async function getReadyTurnstileToken(timeoutMs = 300) {
+async function getReadyTurnstileToken(timeoutMs = 350) {
     if (!TURNSTILE_SITE_KEY) return "";
     if (!turnstileToken) {
         initTurnstileBackground();
@@ -728,14 +728,14 @@ function waitMs(ms) {
                 clearInterval(checkInterval);
                 resolve();
             }
-        }, 30);
+        }, 40);
     });
 }
 
 
 /*
 =========================================================
-FAST BATCH SENDER WITH RETRY
+RELIABLE BATCH SENDER WITH RETRY
 =========================================================
 */
 
@@ -789,7 +789,7 @@ async function postBatchWithRetry(payload, maxRetries = 4) {
             }
             lastError = err;
             if (attempt < maxRetries) {
-                await waitMs(40);
+                await waitMs(80);
             }
         }
     }
@@ -858,7 +858,7 @@ async function sendBatch() {
 
     try {
         const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(300)
+            ? await getReadyTurnstileToken(350)
             : "";
 
         for (let b = 0; b < totalBatches; b++) {
@@ -902,7 +902,7 @@ async function sendBatch() {
             );
 
             if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(25);
+                await waitMs(120);
             }
         }
 
