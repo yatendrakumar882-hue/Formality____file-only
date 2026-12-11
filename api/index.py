@@ -44,9 +44,9 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 4
-MAX_BATCHES = 8
-MAX_RECIPIENTS = 30
+BATCH_SIZE = 6
+MAX_BATCHES = 4
+MAX_RECIPIENTS = 25
 
 
 EMAIL_RE = re.compile(
@@ -250,7 +250,7 @@ def home():
 
 
 # =========================================================
-# SEND CONTINUOUS BATCH (UP TO 4 EMAILS PER REQUEST)
+# SEND CONTINUOUS BATCH (UP TO 6 EMAILS PER REQUEST)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
