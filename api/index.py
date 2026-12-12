@@ -52,10 +52,10 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 5
-MAX_BATCHES = 6
-MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PER_EMAIL_DELAY_SEC = 0.12
+BATCH_SIZE = 4
+MAX_BATCHES = 8
+MAX_RECIPIENTS = 30
+PER_EMAIL_DELAY_SEC = 0.15
 
 
 EMAIL_RE = re.compile(
@@ -123,10 +123,6 @@ def fallback_login_html(error=None):
 </html>"""
 
 
-# =========================================================
-# TURNSTILE VERIFICATION (NON-BLOCKING)
-# =========================================================
-
 def verify_turnstile(token, remote_ip=None):
     if not TURNSTILE_SECRET_KEY or not token:
         return True, None
@@ -155,10 +151,6 @@ def verify_turnstile(token, remote_ip=None):
     except Exception:
         return True, None
 
-
-# =========================================================
-# CLEAN PLAIN-TEXT MESSAGE (EXACT USER TEXT, ZERO EDIT)
-# =========================================================
 
 def build_plain_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender = re.sub(r"[\r\n]+", " ", sender_name).strip()
@@ -201,10 +193,6 @@ def close_smtp_quietly(server):
             pass
 
 
-# =========================================================
-# LOGIN
-# =========================================================
-
 @app.route("/login", methods=["GET", "POST"])
 def login():
     try:
@@ -234,10 +222,6 @@ def login():
         return Response(fallback_login_html("Please enter your password."), content_type="text/html; charset=utf-8")
 
 
-# =========================================================
-# LOGOUT
-# =========================================================
-
 @app.route("/logout")
 def logout():
     try:
@@ -246,10 +230,6 @@ def logout():
         pass
     return redirect(url_for("login"))
 
-
-# =========================================================
-# HOME
-# =========================================================
 
 @app.route("/")
 def home():
@@ -260,10 +240,6 @@ def home():
         turnstile_site_key=TURNSTILE_SITE_KEY
     )
 
-
-# =========================================================
-# SEND FAST RELIABLE BATCH (UP TO 5 EMAILS PER REQUEST)
-# =========================================================
 
 @app.route("/send-batch", methods=["POST"])
 def send_batch():
@@ -439,17 +415,13 @@ def send_batch():
     })
 
 
-# =========================================================
-# HEALTH
-# =========================================================
-
 @app.route("/health")
 def health():
     return jsonify({
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "clean_plain_text_seo_ready",
+        "mode": "plain_text",
         "batch_size": BATCH_SIZE,
         "max_recipients": MAX_RECIPIENTS
     })
