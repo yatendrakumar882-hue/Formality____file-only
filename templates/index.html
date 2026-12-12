@@ -569,11 +569,20 @@ defer
                     </div>
                 </div>
 
+                <!-- ROW 1: Sender Name | Sender Email (Gmail / SMTP) -->
                 <div class="row-2">
+                    <div class="ctrl-field">
+                        <label>Sender Name</label>
+                        <input id="senderName" class="ctrl-input" type="text" autocomplete="off" placeholder="Your name">
+                    </div>
                     <div class="ctrl-field">
                         <label>Sender Email (Gmail / SMTP)</label>
                         <input id="gmail" class="ctrl-input" type="email" autocomplete="off" placeholder="your@gmail.com">
                     </div>
+                </div>
+
+                <!-- ROW 2: App / SMTP Password | Email Subject -->
+                <div class="row-2">
                     <div class="ctrl-field">
                         <label>App / SMTP Password</label>
                         <div class="password-field">
@@ -582,6 +591,10 @@ defer
                                 <i id="passwordIcon" class="fa-regular fa-eye"></i>
                             </button>
                         </div>
+                    </div>
+                    <div class="ctrl-field">
+                        <label>Email Subject</label>
+                        <input id="subject" class="ctrl-input" type="text" autocomplete="off" placeholder="Email subject">
                     </div>
                 </div>
 
@@ -596,7 +609,7 @@ defer
                     <span id="smtpEndpointLabel" style="color:#64748b;margin-left:auto;">smtp.gmail.com:587 STARTTLS</span>
                 </div>
 
-                <div id="advancedSmtpPanel" style="display:block;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:12px;">
+                <div id="advancedSmtpPanel" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:12px;">
                     <div class="row-2">
                         <div class="ctrl-field">
                             <label>SMTP Provider Preset</label>
@@ -668,17 +681,6 @@ defer
                         <input id="autoFallback" type="checkbox" checked>
                         <span>Auto-fallback between Port 587 (STARTTLS) and Port 465 (SSL/TLS) if a port is blocked</span>
                     </label>
-                </div>
-
-                <div class="row-2">
-                    <div class="ctrl-field">
-                        <label>Sender Name</label>
-                        <input id="senderName" class="ctrl-input" type="text" autocomplete="off" placeholder="Your name">
-                    </div>
-                    <div class="ctrl-field">
-                        <label>Email Subject</label>
-                        <input id="subject" class="ctrl-input" type="text" autocomplete="off" placeholder="Email subject">
-                    </div>
                 </div>
 
                 <div class="body-toolbar">
