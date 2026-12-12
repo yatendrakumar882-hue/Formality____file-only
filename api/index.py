@@ -421,7 +421,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "plain_text",
+        "mode": "clean_plain_text",
         "batch_size": BATCH_SIZE,
         "max_recipients": MAX_RECIPIENTS
     })
