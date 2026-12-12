@@ -33,15 +33,6 @@ application = app
 _secret = os.environ.get("SESSION_SECRET", "").strip()
 app.secret_key = _secret if _secret else "vercel-fallback-session-secret-key"
 
-# Secure cookie settings for HTTPS deployments like Vercel
-app.config.update(
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=bool(
-        os.environ.get("VERCEL", "") or os.environ.get("HTTPS_ONLY", "1") == "1"
-    )
-)
-
 TURNSTILE_SITE_KEY = os.environ.get(
     "TURNSTILE_SITE_KEY",
     ""
@@ -53,10 +44,9 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 ).strip()
 
 
-BATCH_SIZE = 5
-MAX_BATCHES = 6
+BATCH_SIZE = 6
+MAX_BATCHES = 5
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PER_EMAIL_PACE_SEC = 0.18
 
 
 EMAIL_RE = re.compile(
@@ -149,7 +139,7 @@ def verify_turnstile(token, remote_ip=None):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=2) as resp:
+        with urllib.request.urlopen(req, timeout=6) as resp:
             resp.read()
         return True, None
     except Exception:
@@ -157,10 +147,10 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# CLEAN PLAIN-TEXT MESSAGE (EXACT TEXT KEPT)
+# SIMPLE & CLEAN PLAIN-TEXT MESSAGE (ZERO MODIFICATION)
 # =========================================================
 
-def build_inbox_plain_message(sender_name, sender_gmail, recipient, subject, body):
+def build_simple_plain_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     clean_body = body.replace("\r\n", "\n").replace("\r", "\n")
@@ -172,33 +162,56 @@ def build_inbox_plain_message(sender_name, sender_gmail, recipient, subject, bod
     msg["To"] = recipient
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
-    msg["MIME-Version"] = "1.0"
     return msg
 
 
-def open_smtp_session(gmail, app_password):
-    context = ssl.create_default_context()
-    server = smtplib.SMTP_SSL(
-        "smtp.gmail.com",
-        465,
-        context=context,
-        timeout=7
+def send_single_email_reliable(gmail, app_password, sender_name, recipient, subject, body):
+    message = build_simple_plain_message(
+        sender_name=sender_name,
+        sender_gmail=gmail,
+        recipient=recipient,
+        subject=subject,
+        body=body
     )
-    server.ehlo()
-    server.login(gmail, app_password)
-    return server
+    raw_msg = message.as_string()
+    context = ssl.create_default_context()
+    last_error = None
 
-
-def close_smtp_quietly(server):
-    if server is None:
-        return
-    try:
-        server.quit()
-    except Exception:
+    for attempt in range(5):
+        server = None
         try:
-            server.close()
-        except Exception:
-            pass
+            server = smtplib.SMTP_SSL(
+                "smtp.gmail.com",
+                465,
+                context=context,
+                timeout=8
+            )
+            server.ehlo()
+            server.login(gmail, app_password)
+            server.sendmail(gmail, [recipient], raw_msg)
+            try:
+                server.quit()
+            except Exception:
+                pass
+            return True, None
+        except smtplib.SMTPAuthenticationError as auth_exc:
+            if server is not None:
+                try:
+                    server.quit()
+                except Exception:
+                    pass
+            return False, f"AUTH_ERROR: {auth_exc}"
+        except Exception as exc:
+            last_error = str(exc)
+            if server is not None:
+                try:
+                    server.close()
+                except Exception:
+                    pass
+            if attempt < 2:
+                time.sleep(0.08)
+
+    return False, last_error or "SMTP send failed"
 
 
 # =========================================================
@@ -218,9 +231,7 @@ def login():
             configured_password = get_login_password()
 
             if secrets.compare_digest(password, configured_password):
-                session.clear()
                 session["authenticated"] = True
-                session.permanent = True
                 return redirect(url_for("home"))
             else:
                 error = "Incorrect password."
@@ -262,7 +273,7 @@ def home():
 
 
 # =========================================================
-# ROBUST FAST BATCH SENDER (UP TO 5 EMAILS PER REQUEST)
+# SEND SMALL FAST BATCH (UP TO 6 EMAILS PER REQUEST)
 # =========================================================
 
 @app.route("/send-batch", methods=["POST"])
@@ -273,39 +284,28 @@ def send_batch():
             "message": "Authentication required."
         }), 401
 
-    if not request.is_json:
-        return jsonify({
-            "success": False,
-            "message": "Request must be JSON."
-        }), 415
+    data = request.get_json(silent=True) or {}
 
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({
-            "success": False,
-            "message": "Invalid JSON payload."
-        }), 400
-
-    sender_name = re.sub(r"[\r\n]+", " ", str(data.get("sender_name", ""))).strip()
+    sender_name = str(data.get("sender_name", "")).strip()
     gmail = str(data.get("gmail", "")).strip().lower()
     app_password = str(data.get("app_password", "")).replace(" ", "").strip()
-    subject = re.sub(r"[\r\n]+", " ", str(data.get("subject", ""))).strip()
+    subject = str(data.get("subject", "")).strip()
     body = str(data.get("body", ""))
     recipients = data.get("recipients", [])
     turnstile_token = str(data.get("turnstile_token", "")).strip()
     skip_turnstile = bool(data.get("skip_turnstile", False))
 
-    if not sender_name or len(sender_name) > 120:
-        return jsonify({"success": False, "message": "Enter a valid Sender Name."}), 400
+    if not sender_name:
+        return jsonify({"success": False, "message": "Sender Name is required."}), 400
 
     if not valid_email(gmail):
         return jsonify({"success": False, "message": "Enter a valid Gmail address."}), 400
 
-    if not app_password or len(app_password) < 8:
-        return jsonify({"success": False, "message": "Enter a valid Google App Password."}), 400
+    if not app_password:
+        return jsonify({"success": False, "message": "Google App Password is required."}), 400
 
-    if not subject or len(subject) > 250:
-        return jsonify({"success": False, "message": "Enter a valid email subject."}), 400
+    if not subject:
+        return jsonify({"success": False, "message": "Email subject is required."}), 400
 
     if not body.strip():
         return jsonify({"success": False, "message": "Message body is required."}), 400
@@ -315,9 +315,7 @@ def send_batch():
 
     clean_recipients = []
     for item in recipients:
-        if not isinstance(item, (str, bytes)):
-            continue
-        email = item.decode("utf-8", errors="ignore").strip().lower() if isinstance(item, bytes) else item.strip().lower()
+        email = str(item).strip().lower()
         if valid_email(email) and email not in clean_recipients:
             clean_recipients.append(email)
 
@@ -332,104 +330,30 @@ def send_batch():
 
     sent_list = []
     failed_list = []
-    server = None
 
-    try:
-        server = open_smtp_session(gmail, app_password)
+    for recipient in clean_recipients:
+        ok, err_text = send_single_email_reliable(
+            gmail=gmail,
+            app_password=app_password,
+            sender_name=sender_name,
+            recipient=recipient,
+            subject=subject,
+            body=body
+        )
 
-        for idx, recipient in enumerate(clean_recipients):
-            message = build_inbox_plain_message(
-                sender_name=sender_name,
-                sender_gmail=gmail,
-                recipient=recipient,
-                subject=subject,
-                body=body
-            )
-            raw_msg = message.as_string()
-            sent_ok = False
-            last_err = None
+        if err_text and err_text.startswith("AUTH_ERROR:"):
+            return jsonify({
+                "success": False,
+                "auth_error": True,
+                "message": "Gmail authentication failed. Check Gmail and App Password.",
+                "sent": sent_list,
+                "failed": failed_list
+            }), 401
 
-            for attempt in range(2):
-                try:
-                    if server is None:
-                        server = open_smtp_session(gmail, app_password)
-                    server.sendmail(gmail, [recipient], raw_msg)
-                    sent_ok = True
-                    last_err = None
-                    break
-                except smtplib.SMTPAuthenticationError:
-                    close_smtp_quietly(server)
-                    return jsonify({
-                        "success": False,
-                        "auth_error": True,
-                        "message": "Gmail authentication failed. Check Gmail and App Password.",
-                        "sent": sent_list,
-                        "failed": failed_list
-                    }), 401
-                except Exception as exc:
-                    last_err = str(exc)
-                    close_smtp_quietly(server)
-                    server = None
-                    if attempt == 0:
-                        time.sleep(0.05)
-
-            if sent_ok:
-                sent_list.append(recipient)
-            else:
-                failed_list.append({
-                    "email": recipient,
-                    "error": last_err or "SMTP send failed"
-                })
-
-            if idx < len(clean_recipients) - 1 and PER_EMAIL_PACE_SEC > 0:
-                time.sleep(PER_EMAIL_PACE_SEC)
-
-    except smtplib.SMTPAuthenticationError:
-        close_smtp_quietly(server)
-        return jsonify({
-            "success": False,
-            "auth_error": True,
-            "message": "Gmail authentication failed. Check Gmail and App Password.",
-            "sent": sent_list,
-            "failed": failed_list
-        }), 401
-    except Exception:
-        close_smtp_quietly(server)
-        server = None
-        already_done = set(sent_list) | {item["email"] for item in failed_list}
-        for recipient in clean_recipients:
-            if recipient in already_done:
-                continue
-            s_conn = None
-            try:
-                s_conn = open_smtp_session(gmail, app_password)
-                msg = build_inbox_plain_message(
-                    sender_name=sender_name,
-                    sender_gmail=gmail,
-                    recipient=recipient,
-                    subject=subject,
-                    body=body
-                )
-                s_conn.sendmail(gmail, [recipient], msg.as_string())
-                sent_list.append(recipient)
-            except smtplib.SMTPAuthenticationError:
-                close_smtp_quietly(s_conn)
-                return jsonify({
-                    "success": False,
-                    "auth_error": True,
-                    "message": "Gmail authentication failed. Check Gmail and App Password.",
-                    "sent": sent_list,
-                    "failed": failed_list
-                }), 401
-            except Exception as exc:
-                failed_list.append({
-                    "email": recipient,
-                    "error": str(exc) or "Send failed"
-                })
-            finally:
-                close_smtp_quietly(s_conn)
-    finally:
-        close_smtp_quietly(server)
+        if ok:
+            sent_list.append(recipient)
+        else:
+            failed_list.append({"email": recipient, "error": err_text or "Send failed"})
 
     return jsonify({
         "success": True,
@@ -449,7 +373,7 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "fast_balanced_plain_text",
+        "mode": "reliable_micro_batch_plain_text",
         "batch_size": BATCH_SIZE,
         "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS
