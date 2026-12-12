@@ -27,6 +27,106 @@
     href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
 >
 
+<style>
+.dashboard-grid {
+    gap: 20px;
+    align-items: start;
+}
+
+.card {
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+}
+
+.compose-card,
+.recipients-card,
+.progress-card {
+    padding: 20px;
+}
+
+.section-title {
+    margin-bottom: 14px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.two-column {
+    gap: 14px;
+}
+
+.field label {
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 6px;
+}
+
+.field input,
+.recipients-box,
+#messageBody {
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field input:focus,
+.recipients-box:focus,
+#messageBody:focus {
+    outline: none;
+    border-color: #16a34a;
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+}
+
+#messageBody {
+    min-height: 230px;
+    resize: vertical;
+    line-height: 1.55;
+    padding: 12px 14px;
+}
+
+.recipients-box {
+    min-height: 145px;
+    padding: 12px 14px;
+    line-height: 1.5;
+}
+
+.spintax-status {
+    margin-top: 14px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+.stats-grid {
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.stat-box {
+    border-radius: 10px;
+    padding: 10px 8px;
+}
+
+.progress-track {
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+
+.send-row {
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.send-button,
+.stop-button {
+    border-radius: 10px;
+    font-weight: 600;
+}
+</style>
+
 {% if turnstile_site_key %}
 <script
 src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
@@ -223,16 +323,16 @@ spellcheck="false"
 
 <div class="spintax-status">
 
-<i class="fa-solid fa-bolt"></i>
+<i class="fa-solid fa-envelope-circle-check"></i>
 
 <div>
 
 <strong>
-Clean Plain-Text &amp; Fast Delivery Engine
+Clean Plain-Text Launcher (SEO &amp; Inbox Ready)
 </strong>
 
 <span>
-5 emails/step (up to 6 steps = 30) • Unaltered plain text, auto-reconnect &amp; steady delivery.
+5 emails/step (up to 30) • Exact message text, clean headers &amp; fast steady delivery.
 </span>
 
 </div>
@@ -735,7 +835,7 @@ function waitMs(ms) {
 
 /*
 =========================================================
-FAST RESILIENT BATCH SENDER WITH RETRY
+FAST RELIABLE BATCH SENDER WITH RETRY
 =========================================================
 */
 
@@ -902,7 +1002,7 @@ async function sendBatch() {
             );
 
             if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(140);
+                await waitMs(120);
             }
         }
 
