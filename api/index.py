@@ -55,7 +55,7 @@ TURNSTILE_SECRET_KEY = os.environ.get(
 BATCH_SIZE = 5
 MAX_BATCHES = 6
 MAX_RECIPIENTS = BATCH_SIZE * MAX_BATCHES  # 30 emails
-PER_EMAIL_PACE_SEC = 0.15
+PER_EMAIL_DELAY_SEC = 0.12
 
 
 EMAIL_RE = re.compile(
@@ -87,7 +87,7 @@ def get_login_password():
 def fallback_login_html(error=None):
     err_block = (
         f'<div style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;'
-        f'padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:13.5px;">'
+        f'padding:10px 12px;border-radius:10px;margin-bottom:14px;font-size:13.5px;">'
         f'{html_lib.escape(str(error))}</div>'
         if error else ""
     )
@@ -99,20 +99,21 @@ def fallback_login_html(error=None):
   <title>Login - Secure Mail Console</title>
   <style>
     * {{ box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }}
-    body {{ margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f3f4f6; padding: 16px; }}
-    .box {{ width: 100%; max-width: 380px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 26px; box-shadow: 0 8px 24px rgba(0,0,0,0.06); }}
-    h2 {{ margin: 0 0 6px; font-size: 20px; color: #111827; }}
-    p {{ margin: 0 0 18px; font-size: 13px; color: #6b7280; }}
-    label {{ display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }}
-    input {{ width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; margin-bottom: 14px; }}
-    button {{ width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #16a34a; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }}
+    body {{ margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%); padding: 18px; }}
+    .box {{ width: 100%; max-width: 390px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08); }}
+    h2 {{ margin: 0 0 6px; font-size: 20px; color: #0f172a; }}
+    p {{ margin: 0 0 18px; font-size: 13px; color: #64748b; }}
+    label {{ display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }}
+    input {{ width: 100%; padding: 11px 13px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; margin-bottom: 16px; outline: none; }}
+    input:focus {{ border-color: #16a34a; box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12); }}
+    button {{ width: 100%; padding: 11.5px; border: 0; border-radius: 10px; background: #16a34a; color: #fff; font-size: 14.5px; font-weight: 600; cursor: pointer; }}
     button:hover {{ background: #15803d; }}
   </style>
 </head>
 <body>
   <form class="box" method="post" action="/login">
     <h2>Secure Mail Console</h2>
-    <p>Enter your access password to continue</p>
+    <p>Sign in to send emails</p>
     {err_block}
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
@@ -156,10 +157,10 @@ def verify_turnstile(token, remote_ip=None):
 
 
 # =========================================================
-# CLEAN PLAIN-TEXT MESSAGE (EXACT USER CONTENT KEPT)
+# CLEAN PLAIN-TEXT MESSAGE (EXACT USER TEXT, ZERO EDIT)
 # =========================================================
 
-def build_clean_plain_message(sender_name, sender_gmail, recipient, subject, body):
+def build_plain_message(sender_name, sender_gmail, recipient, subject, body):
     clean_sender = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
     clean_body = body.replace("\r\n", "\n").replace("\r", "\n")
@@ -181,7 +182,7 @@ def open_smtp_session(gmail, app_password):
         "smtp.gmail.com",
         465,
         context=context,
-        timeout=7
+        timeout=8
     )
     server.ehlo()
     server.login(gmail, app_password)
@@ -337,7 +338,7 @@ def send_batch():
         server = open_smtp_session(gmail, app_password)
 
         for idx, recipient in enumerate(clean_recipients):
-            message = build_clean_plain_message(
+            message = build_plain_message(
                 sender_name=sender_name,
                 sender_gmail=gmail,
                 recipient=recipient,
@@ -380,8 +381,8 @@ def send_batch():
                     "error": last_err or "SMTP send failed"
                 })
 
-            if idx < len(clean_recipients) - 1 and PER_EMAIL_PACE_SEC > 0:
-                time.sleep(PER_EMAIL_PACE_SEC)
+            if idx < len(clean_recipients) - 1 and PER_EMAIL_DELAY_SEC > 0:
+                time.sleep(PER_EMAIL_DELAY_SEC)
 
     except smtplib.SMTPAuthenticationError:
         close_smtp_quietly(server)
@@ -402,7 +403,7 @@ def send_batch():
             s_conn = None
             try:
                 s_conn = open_smtp_session(gmail, app_password)
-                msg = build_clean_plain_message(
+                msg = build_plain_message(
                     sender_name=sender_name,
                     sender_gmail=gmail,
                     recipient=recipient,
@@ -448,9 +449,8 @@ def health():
         "status": "ok",
         "service": "Secure Mail Console",
         "mailer": "Gmail SMTP",
-        "mode": "clean_plain_text_reliable",
+        "mode": "clean_plain_text_seo_ready",
         "batch_size": BATCH_SIZE,
-        "max_batches": MAX_BATCHES,
         "max_recipients": MAX_RECIPIENTS
     })
 
