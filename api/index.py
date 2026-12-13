@@ -165,7 +165,6 @@ def personalize_text(text, recipient_obj):
     for key, val in replacements.items():
         out = out.replace(key, val)
 
-    # Clean accidental double spaces created when a token resolves to empty string
     out = re.sub(r"[ \t]{2,}", " ", out)
     out = re.sub(r" +\n", "\n", out)
     return out
