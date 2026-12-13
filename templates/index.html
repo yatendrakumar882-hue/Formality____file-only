@@ -1,572 +1,103 @@
 <!doctype html>
 <html lang="en">
-
 <head>
-
 <meta charset="utf-8">
-
-<meta
-    name="viewport"
-    content="width=device-width, initial-scale=1"
->
-
-<meta
-    name="autocomplete"
-    content="off"
->
-
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="autocomplete" content="off">
 <title>Secure Mail Console</title>
-
-<link
-    rel="stylesheet"
-    href="{{ url_for('static', filename='style.css') }}"
->
-
-<link
-    rel="stylesheet"
-    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
->
-
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <style>
-.console-shell {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 18px 18px 42px;
-}
-
-.console-hero {
-    text-align: center;
-    margin-bottom: 18px;
-}
-
-.console-brand-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 20px;
-    font-weight: 700;
-    color: #0f172a;
-}
-
-.console-brand-badge i {
-    color: #2563eb;
-}
-
-.console-subpill {
-    margin-top: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 12px;
-    color: #475569;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 999px;
-    padding: 4px 12px;
-}
-
-.main-heading-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 14px;
-}
-
-.main-heading-row h1 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 700;
-    color: #0f172a;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.main-heading-row h1 i {
-    color: #2563eb;
-}
-
-.console-grid {
-    display: grid;
-    grid-template-columns: 1.38fr 0.92fr;
-    gap: 18px;
-    align-items: start;
-}
-
-@media (max-width: 960px) {
-    .console-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.panel-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 18px;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
-    margin-bottom: 16px;
-}
-
-.panel-title {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 14.5px;
-    font-weight: 700;
-    color: #0f172a;
-    margin-bottom: 14px;
-}
-
-.panel-title-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.panel-title-left i {
-    color: #2563eb;
-}
-
-.row-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-
-.row-3 {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-    margin-bottom: 12px;
-}
-
-@media (max-width: 640px) {
-    .row-2, .row-3 {
-        grid-template-columns: 1fr;
-    }
-}
-
-.ctrl-field label {
-    display: block;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: #475569;
-    margin-bottom: 5px;
-}
-
-.ctrl-input,
-.ctrl-select {
-    width: 100%;
-    padding: 8px 10px;
-    font-size: 13px;
-    color: #0f172a;
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    outline: none;
-}
-
-.ctrl-input:focus,
-.ctrl-select:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.smtp-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    margin-bottom: 12px;
-    font-size: 12px;
-}
-
-.smtp-status-pill {
-    background: #dcfce7;
-    color: #166534;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
-}
-
-.smtp-status-pill.err {
-    background: #fee2e2;
-    color: #991b1b;
-}
-
-.btn-mini {
-    padding: 5px 10px;
-    font-size: 11.5px;
-    font-weight: 600;
-    border-radius: 7px;
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #1e293b;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.btn-mini:hover {
-    background: #f1f5f9;
-}
-
-.fallback-note {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 12px;
-    color: #475569;
-    margin-bottom: 14px;
-}
-
-.fallback-note input {
-    accent-color: #2563eb;
-}
-
-.body-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
-}
-
-.mode-tabs {
-    display: inline-flex;
-    background: #f1f5f9;
-    padding: 2px;
-    border-radius: 7px;
-    border: 1px solid #e2e8f0;
-}
-
-.mode-tab {
-    border: 0;
-    background: transparent;
-    padding: 4px 10px;
-    font-size: 12px;
-    font-weight: 600;
-    color: #475569;
-    border-radius: 5px;
-    cursor: pointer;
-}
-
-.mode-tab.active {
-    background: #ffffff;
-    color: #0f172a;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
-}
-
-.body-editor {
-    width: 100%;
-    min-height: 150px;
-    padding: 11px 12px;
-    font-size: 13px;
-    line-height: 1.5;
-    color: #0f172a;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    resize: vertical;
-    outline: none;
-}
-
-.body-editor:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.attach-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-top: 8px;
-}
-
-.token-strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin-top: 10px;
-    font-size: 11.5px;
-    color: #64748b;
-}
-
-.token-chip {
-    background: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #bfdbfe;
-    border-radius: 6px;
-    padding: 2px 7px;
-    font-family: monospace;
-    font-size: 11px;
-    cursor: pointer;
-}
-
-.spam-banner {
-    margin-top: 12px;
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    font-size: 12px;
-    color: #166534;
-}
-
-.recipients-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-}
-
-.recipients-textarea {
-    width: 100%;
-    min-height: 125px;
-    padding: 10px 12px;
-    font-size: 12.5px;
-    line-height: 1.45;
-    color: #0f172a;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    resize: vertical;
-    outline: none;
-}
-
-.recipients-textarea:focus {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.stats-4 {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    margin-bottom: 12px;
-}
-
-.stat-tile {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px;
-    text-align: center;
-}
-
-.stat-tile span {
-    display: block;
-    font-size: 10.5px;
-    font-weight: 700;
-    color: #64748b;
-    letter-spacing: 0.04em;
-}
-
-.stat-tile strong {
-    font-size: 20px;
-    font-weight: 700;
-    color: #2563eb;
-}
-
-.stat-tile strong.sent-num {
-    color: #16a34a;
-}
-
-.stat-tile strong.fail-num {
-    color: #dc2626;
-}
-
-.stat-tile strong.rem-num {
-    color: #d97706;
-}
-
-.primary-send-btn {
-    width: 100%;
-    padding: 10px 14px;
-    border: 0;
-    border-radius: 8px;
-    background: #059669;
-    color: #ffffff;
-    font-size: 13.5px;
-    font-weight: 700;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-}
-
-.primary-send-btn:hover:not(:disabled) {
-    background: #047857;
-}
-
-.primary-send-btn:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-}
-
-.secondary-stop-btn {
-    width: 100%;
-    margin-top: 8px;
-    padding: 8px 12px;
-    border: 1px solid #fecaca;
-    border-radius: 8px;
-    background: #fef2f2;
-    color: #b91c1c;
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.secondary-stop-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
-.feed-list {
-    max-height: 210px;
-    overflow-y: auto;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 8px 10px;
-    background: #fafbfc;
-    font-size: 12px;
-}
-
-.feed-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 5px 0;
-    border-bottom: 1px solid #f1f5f9;
-}
-
-.feed-item:last-child {
-    border-bottom: 0;
-}
-
-.feed-email {
-    color: #0f172a;
-    word-break: break-all;
-}
-
-.feed-tag-ok {
-    color: #15803d;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.feed-tag-err {
-    color: #b91c1c;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-.preview-modal {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.45);
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 18px;
-    z-index: 999;
-}
-
-.preview-modal.open {
-    display: flex;
-}
-
-.preview-box {
-    width: 100%;
-    max-width: 540px;
-    background: #ffffff;
-    border-radius: 12px;
-    padding: 20px;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.2);
-}
-
-.preview-body {
-    white-space: pre-wrap;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 12px;
-    font-size: 13px;
-    max-height: 260px;
-    overflow-y: auto;
-    margin: 12px 0;
-}
+.topbar{padding:8px 16px!important}
+.console-shell{max-width:1200px;margin:0 auto;padding:10px 14px 16px}
+.console-top-strip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.console-top-strip h1{margin:0;font-size:16px;font-weight:700;color:#0f172a;display:flex;align-items:center;gap:7px}
+.console-top-strip h1 i{color:#2563eb}
+.console-subpill{display:inline-flex;align-items:center;gap:8px;font-size:11px;color:#475569;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:3px 10px}
+.console-grid{display:grid;grid-template-columns:1.42fr .88fr;gap:12px;align-items:start}
+@media(max-width:960px){.console-grid{grid-template-columns:1fr}}
+.panel-card{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px;box-shadow:0 2px 10px rgba(15,23,42,.04);margin-bottom:10px}
+.panel-card:last-child{margin-bottom:0}
+.panel-title{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:8px}
+.panel-title-left{display:flex;align-items:center;gap:6px}
+.panel-title-left i{color:#2563eb}
+.row-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.row-3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+@media(max-width:640px){.row-2,.row-3{grid-template-columns:1fr}}
+.ctrl-field label{display:block;font-size:11px;font-weight:600;color:#475569;margin-bottom:3px}
+.ctrl-input,.ctrl-select{width:100%;padding:6px 9px;font-size:12.5px;color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:7px;outline:none}
+.ctrl-input:focus,.ctrl-select:focus{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.smtp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;margin-bottom:8px;font-size:11.5px}
+.smtp-status-pill{background:#dcfce7;color:#166534;font-weight:600;padding:1px 7px;border-radius:999px}
+.smtp-status-pill.err{background:#fee2e2;color:#991b1b}
+.btn-mini{padding:4px 8px;font-size:11px;font-weight:600;border-radius:6px;border:1px solid #cbd5e1;background:#fff;color:#1e293b;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.btn-mini:hover{background:#f1f5f9}
+.body-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.mode-tabs{display:inline-flex;background:#f1f5f9;padding:2px;border-radius:6px;border:1px solid #e2e8f0}
+.mode-tab{border:0;background:transparent;padding:3px 8px;font-size:11px;font-weight:600;color:#475569;border-radius:4px;cursor:pointer}
+.mode-tab.active{background:#fff;color:#0f172a;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.body-editor{width:100%;min-height:96px;max-height:145px;padding:8px 10px;font-size:12.5px;line-height:1.4;color:#0f172a;border:1px solid #cbd5e1;border-radius:7px;resize:vertical;outline:none}
+.body-editor:focus{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.bottom-compose-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px;font-size:11px;color:#64748b}
+.token-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.token-chip{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:5px;padding:1px 6px;font-family:monospace;font-size:10.5px;cursor:pointer}
+.spam-banner{margin-top:7px;padding:6px 9px;border-radius:7px;background:#f0fdf4;border:1px solid #bbf7d0;font-size:11px;color:#166534}
+.recipients-textarea{width:100%;min-height:84px;max-height:115px;padding:7px 9px;font-size:12px;line-height:1.35;color:#0f172a;border:1px solid #cbd5e1;border-radius:7px;resize:vertical;outline:none}
+.recipients-textarea:focus{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.12)}
+.stats-4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.stat-tile{background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:6px 4px;text-align:center}
+.stat-tile span{display:block;font-size:9.5px;font-weight:700;color:#64748b;letter-spacing:.03em}
+.stat-tile strong{font-size:15px;font-weight:700;color:#2563eb}
+.stat-tile strong.sent-num{color:#16a34a}
+.stat-tile strong.fail-num{color:#dc2626}
+.stat-tile strong.rem-num{color:#d97706}
+.btn-row-2{display:grid;grid-template-columns:1.3fr .7fr;gap:8px;margin-top:7px}
+.primary-send-btn{width:100%;padding:8px 10px;border:0;border-radius:7px;background:#059669;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.primary-send-btn:hover:not(:disabled){background:#047857}
+.primary-send-btn:disabled{opacity:.55;cursor:not-allowed}
+.secondary-stop-btn{width:100%;padding:8px 10px;border:1px solid #fecaca;border-radius:7px;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:600;cursor:pointer}
+.secondary-stop-btn:disabled{opacity:.45;cursor:not-allowed}
+.feed-list{max-height:110px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:7px;padding:5px 8px;background:#fafbfc;font-size:11.5px}
+.feed-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0;border-bottom:1px solid #f1f5f9}
+.feed-item:last-child{border-bottom:0}
+.feed-email{color:#0f172a;word-break:break-all}
+.feed-tag-ok{color:#15803d;font-weight:600;white-space:nowrap}
+.feed-tag-err{color:#b91c1c;font-weight:600;white-space:nowrap}
+.preview-modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:14px;z-index:999}
+.preview-modal.open{display:flex}
+.preview-box{width:100%;max-width:500px;background:#fff;border-radius:10px;padding:16px;box-shadow:0 20px 40px rgba(0,0,0,.2)}
+.preview-body{white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:10px;font-size:12.5px;max-height:220px;overflow-y:auto;margin:10px 0}
 </style>
-
 {% if turnstile_site_key %}
-<script
-src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-async
-defer
-></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 {% endif %}
-
 </head>
-
-
 <body autocomplete="off">
-
 
 <header class="topbar">
     <div class="brand">
-        <div class="brand-icon">
-            <i class="fa-solid fa-shield-halved"></i>
-        </div>
+        <div class="brand-icon"><i class="fa-solid fa-shield-halved"></i></div>
         <div class="brand-title">Secure Mail Console</div>
     </div>
-    <a href="{{ url_for('logout') }}" class="logout-button">
-        <i class="fa-solid fa-right-from-bracket"></i>
-        Logout
-    </a>
+    <a href="{{ url_for('logout') }}" class="logout-button"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
 </header>
 
-
 <main class="console-shell">
-
-    <div class="console-hero">
-        <div class="console-brand-badge">
-            <i class="fa-solid fa-shield-halved"></i>
-            <span>Secure Mail Console</span>
-        </div>
-        <div>
-            <div class="console-subpill">
-                <span><i class="fa-solid fa-bolt"></i> SMTP Keep-Alive Engine</span>
-                <span>•</span>
-                <span><i class="fa-solid fa-lock"></i> TLS Ready</span>
-            </div>
-        </div>
-    </div>
-
-    <div class="main-heading-row">
+    <div class="console-top-strip">
         <h1><i class="fa-solid fa-paper-plane"></i> Bulk Email Sender</h1>
+        <div class="console-subpill">
+            <span><i class="fa-solid fa-inbox"></i> Direct Inbox Mode</span>
+            <span>•</span>
+            <span><i class="fa-solid fa-lock"></i> TLS Ready</span>
+        </div>
     </div>
 
     <div class="console-grid">
-
-        <!-- LEFT: COMPOSE & SMTP -->
+        <!-- LEFT -->
         <div>
             <section class="panel-card">
                 <div class="panel-title">
-                    <div class="panel-title-left">
-                        <i class="fa-solid fa-pen-to-square"></i>
-                        <span>Compose Message</span>
-                    </div>
+                    <div class="panel-title-left"><i class="fa-solid fa-pen-to-square"></i><span>Compose Message</span></div>
                 </div>
 
                 <!-- ROW 1: Sender Name | Sender Email (Gmail / SMTP) -->
@@ -587,9 +118,7 @@ defer
                         <label>App / SMTP Password</label>
                         <div class="password-field">
                             <input id="appPassword" class="ctrl-input" type="password" autocomplete="new-password" placeholder="16-char app password">
-                            <button type="button" onclick="togglePassword()">
-                                <i id="passwordIcon" class="fa-regular fa-eye"></i>
-                            </button>
+                            <button type="button" onclick="togglePassword()"><i id="passwordIcon" class="fa-regular fa-eye"></i></button>
                         </div>
                     </div>
                     <div class="ctrl-field">
@@ -600,16 +129,12 @@ defer
 
                 <div class="smtp-bar">
                     <span id="smtpStatusBadge" class="smtp-status-pill">Ready</span>
-                    <button type="button" class="btn-mini" onclick="testSmtpConnection()">
-                        <i class="fa-solid fa-plug"></i> Test SMTP
-                    </button>
-                    <button type="button" class="btn-mini" onclick="toggleAdvancedSmtp()">
-                        <i class="fa-solid fa-sliders"></i> Server Settings
-                    </button>
+                    <button type="button" class="btn-mini" onclick="testSmtpConnection()"><i class="fa-solid fa-plug"></i> Test SMTP</button>
+                    <button type="button" class="btn-mini" onclick="toggleAdvancedSmtp()"><i class="fa-solid fa-sliders"></i> Server Settings</button>
                     <span id="smtpEndpointLabel" style="color:#64748b;margin-left:auto;">smtp.gmail.com:587 STARTTLS</span>
                 </div>
 
-                <div id="advancedSmtpPanel" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:12px;">
+                <div id="advancedSmtpPanel" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:8px;">
                     <div class="row-2">
                         <div class="ctrl-field">
                             <label>SMTP Provider Preset</label>
@@ -635,63 +160,34 @@ defer
                             </select>
                         </div>
                     </div>
-
                     <div class="row-3">
-                        <div class="ctrl-field">
-                            <label>SMTP Host</label>
-                            <input id="smtpHost" class="ctrl-input" type="text" value="smtp.gmail.com" oninput="updateEndpointLabel()">
-                        </div>
-                        <div class="ctrl-field">
-                            <label>Port</label>
-                            <input id="smtpPort" class="ctrl-input" type="number" value="587" oninput="updateEndpointLabel()">
-                        </div>
-                        <div class="ctrl-field">
-                            <label>Auth Username (Optional)</label>
-                            <input id="authUsername" class="ctrl-input" type="text" placeholder="Defaults to Sender Email">
-                        </div>
+                        <div class="ctrl-field"><label>SMTP Host</label><input id="smtpHost" class="ctrl-input" type="text" value="smtp.gmail.com" oninput="updateEndpointLabel()"></div>
+                        <div class="ctrl-field"><label>Port</label><input id="smtpPort" class="ctrl-input" type="number" value="587" oninput="updateEndpointLabel()"></div>
+                        <div class="ctrl-field"><label>Auth Username (Optional)</label><input id="authUsername" class="ctrl-input" type="text" placeholder="Defaults to Sender Email"></div>
                     </div>
-
                     <div class="row-2">
-                        <div class="ctrl-field">
-                            <label>Reply-To (Optional)</label>
-                            <input id="replyTo" class="ctrl-input" type="email" placeholder="reply@yourdomain.com">
-                        </div>
-                        <div class="ctrl-field">
-                            <label>List-Unsubscribe Header (Optional)</label>
-                            <input id="listUnsubscribe" class="ctrl-input" type="text" placeholder="<mailto:unsub@domain.com>">
-                        </div>
+                        <div class="ctrl-field"><label>Reply-To (Optional)</label><input id="replyTo" class="ctrl-input" type="email" placeholder="reply@yourdomain.com"></div>
+                        <div class="ctrl-field"><label>List-Unsubscribe (Optional)</label><input id="listUnsubscribe" class="ctrl-input" type="text" placeholder="<mailto:unsub@domain.com>"></div>
                     </div>
-
-                    <div class="row-3" style="margin-bottom:6px;">
-                        <div class="ctrl-field">
-                            <label>Batch Size</label>
-                            <input id="batchSizeInput" class="ctrl-input" type="number" min="1" max="15" value="10">
-                        </div>
-                        <div class="ctrl-field">
-                            <label>Delay (ms)</label>
-                            <input id="delayMsInput" class="ctrl-input" type="number" min="0" max="5000" value="270">
-                        </div>
-                        <div class="ctrl-field">
-                            <label>Random Jitter (ms)</label>
-                            <input id="jitterMsInput" class="ctrl-input" type="number" min="0" max="2000" value="90">
-                        </div>
+                    <div class="row-3" style="margin-bottom:4px;">
+                        <div class="ctrl-field"><label>Batch Size</label><input id="batchSizeInput" class="ctrl-input" type="number" min="1" max="15" value="8"></div>
+                        <div class="ctrl-field"><label>Delay (ms)</label><input id="delayMsInput" class="ctrl-input" type="number" min="0" max="5000" value="1100"></div>
+                        <div class="ctrl-field"><label>Random Jitter (ms)</label><input id="jitterMsInput" class="ctrl-input" type="number" min="0" max="2000" value="650"></div>
                     </div>
-
-                    <label class="fallback-note" style="margin-bottom:0;">
-                        <input id="autoFallback" type="checkbox" checked>
-                        <span>Auto-fallback between Port 587 (STARTTLS) and Port 465 (SSL/TLS) if a port is blocked</span>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#475569;">
+                        <input id="autoFallback" type="checkbox" checked> Auto-fallback between Port 587 and 465
                     </label>
                 </div>
 
                 <div class="body-toolbar">
-                    <label style="font-size:12px;font-weight:600;color:#334155;">Message Body</label>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <label style="font-size:11.5px;font-weight:600;color:#334155;">Message Body</label>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                         <div class="mode-tabs">
                             <button type="button" id="tabPlain" class="mode-tab active" onclick="setBodyMode('plain')">Plain Text</button>
                             <button type="button" id="tabHtml" class="mode-tab" onclick="setBodyMode('html')">HTML</button>
                         </div>
-                        <select id="seoTemplateSelect" class="ctrl-select" style="width:auto;max-width:250px;padding:4px 8px;font-size:12px;" onchange="applySeoTemplate()">
-                            <option value="">Templates...</option>
+                        <select id="seoTemplateSelect" class="ctrl-select" style="width:auto;max-width:240px;padding:3px 7px;font-size:11.5px;" onchange="applySeoTemplate()">
+                            <option value="">SEO Templates...</option>
                             <option value="seo_1">1. Website looks professional; quote by email?</option>
                             <option value="seo_2">2. Great design, not ranking 1st page; quote?</option>
                             <option value="seo_3">3. Impressive site, 1st page; share quote?</option>
@@ -702,182 +198,104 @@ defer
                             <option value="seo_8">8. Attractive appearance, 1st page; quote?</option>
                             <option value="seo_9">9. Looks impressive, 1st page could improve; quote?</option>
                             <option value="seo_10">10. Professional look, not appearing 1st page; quote?</option>
+                            <option value="seo_11">11. Clean 1-on-1 Search Visibility Note (Low Spam)</option>
+                            <option value="seo_12">12. Clean 1-on-1 Website Audit Note (Low Spam)</option>
                         </select>
-                        <button type="button" class="btn-mini" onclick="openPreviewModal()">
-                            <i class="fa-regular fa-eye"></i> Preview
-                        </button>
+                        <button type="button" class="btn-mini" onclick="openPreviewModal()"><i class="fa-regular fa-eye"></i> Preview</button>
                     </div>
                 </div>
 
-                <!-- IMPORTANT: Intentionally blank on load -->
-                <textarea
-                    id="messageBody"
-                    name="messageBody"
-                    class="body-editor"
-                    autocomplete="off"
-                    autocorrect="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                ></textarea>
+                <textarea id="messageBody" name="messageBody" class="body-editor" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
 
-                <div class="attach-row">
-                    <input id="fileInput" type="file" multiple style="display:none;" onchange="handleFilesSelected(event)">
-                    <button type="button" class="btn-mini" onclick="document.getElementById('fileInput').click()">
-                        <i class="fa-solid fa-paperclip"></i> Add Files
-                    </button>
-                    <span id="attachmentSummary" style="font-size:11.5px;color:#64748b;"></span>
-                </div>
-
-                <div class="token-strip">
-                    <span>Personalize:</span>
-                    <button type="button" class="token-chip" onclick="insertToken('{{name}}')">{{"{{name}}"}}</button>
-                    <button type="button" class="token-chip" onclick="insertToken('{{first_name}}')">{{"{{first_name}}"}}</button>
-                    <button type="button" class="token-chip" onclick="insertToken('{{email}}')">{{"{{email}}"}}</button>
-                    <button type="button" class="token-chip" onclick="insertToken('{{domain}}')">{{"{{domain}}"}}</button>
+                <div class="bottom-compose-bar">
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <input id="fileInput" type="file" multiple style="display:none;" onchange="handleFilesSelected(event)">
+                        <button type="button" class="btn-mini" onclick="document.getElementById('fileInput').click()"><i class="fa-solid fa-paperclip"></i> Add Files</button>
+                        <span id="attachmentSummary"></span>
+                    </div>
+                    <div class="token-strip">
+                        <span>Tokens:</span>
+                        <button type="button" class="token-chip" onclick="insertToken('{{name}}')">{{"{{name}}"}}</button>
+                        <button type="button" class="token-chip" onclick="insertToken('{{first_name}}')">{{"{{first_name}}"}}</button>
+                        <button type="button" class="token-chip" onclick="insertToken('{{domain}}')">{{"{{domain}}"}}</button>
+                    </div>
                 </div>
 
                 <div class="spam-banner">
-                    <strong><i class="fa-solid fa-shield-check"></i> Spam Protection:</strong>
-                    <span>Clean plain-text / UTF-8 headers, configurable pacing &amp; jitter, and keep-alive SMTP session.</span>
+                    <strong><i class="fa-solid fa-shield-check"></i> Inbox Protection:</strong>
+                    <span>Natural 1-on-1 Gmail headers, human-paced random intervals, and clean plain-text delivery.</span>
                 </div>
 
-                <div
-                    id="turnstileHiddenHost"
-                    style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;"
-                    aria-hidden="true"
-                ></div>
+                <div id="turnstileHiddenHost" style="position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;" aria-hidden="true"></div>
             </section>
         </div>
 
-        <!-- RIGHT: RECIPIENTS, PROGRESS & LIVE FEED -->
+        <!-- RIGHT -->
         <div>
             <section class="panel-card">
                 <div class="panel-title">
-                    <div class="panel-title-left">
-                        <i class="fa-solid fa-users"></i>
-                        <span>Recipients</span>
-                        <span id="recipientCount" class="count-badge">0 found</span>
-                    </div>
-                    <div class="recipients-toolbar">
+                    <div class="panel-title-left"><i class="fa-solid fa-users"></i><span>Recipients</span><span id="recipientCount" class="count-badge">0 found</span></div>
+                    <div style="display:flex;gap:5px;">
                         <input id="csvInput" type="file" accept=".csv,.txt" style="display:none;" onchange="handleCsvImport(event)">
-                        <button type="button" class="btn-mini" onclick="document.getElementById('csvInput').click()">
-                            <i class="fa-solid fa-file-import"></i> Import CSV
-                        </button>
-                        <button type="button" class="btn-mini" onclick="clearRecipients()">
-                            <i class="fa-solid fa-eraser"></i> Clear
-                        </button>
+                        <button type="button" class="btn-mini" onclick="document.getElementById('csvInput').click()"><i class="fa-solid fa-file-import"></i> CSV</button>
+                        <button type="button" class="btn-mini" onclick="clearRecipients()"><i class="fa-solid fa-eraser"></i> Clear</button>
                     </div>
                 </div>
-
-                <div class="recipient-subtitle">
-                    Paste emails, Name &lt;email&gt;, Excel rows, or CSV (email,name,company)
-                </div>
-
-                <textarea
-                    id="recipients"
-                    class="recipients-textarea"
-                    autocomplete="off"
-                    spellcheck="false"
-                ></textarea>
+                <textarea id="recipients" class="recipients-textarea" placeholder="Paste emails or Name <email>" autocomplete="off" spellcheck="false"></textarea>
             </section>
 
             <section class="panel-card">
                 <div class="panel-title">
-                    <div class="panel-title-left">
-                        <i class="fa-solid fa-chart-pie"></i>
-                        <span>Progress Monitor</span>
-                    </div>
+                    <div class="panel-title-left"><i class="fa-solid fa-chart-pie"></i><span>Progress</span></div>
+                    <span id="status" class="status" style="margin:0;font-size:11.5px;">Ready to send</span>
                 </div>
 
                 <div class="stats-4">
-                    <div class="stat-tile">
-                        <span>TOTAL</span>
-                        <strong id="totalCount">0</strong>
-                    </div>
-                    <div class="stat-tile">
-                        <span>SENT</span>
-                        <strong id="sentCount" class="sent-num">0</strong>
-                    </div>
-                    <div class="stat-tile">
-                        <span>FAILED</span>
-                        <strong id="failedCount" class="fail-num">0</strong>
-                    </div>
-                    <div class="stat-tile">
-                        <span>REMAINING</span>
-                        <strong id="remainingCount" class="rem-num">0</strong>
-                    </div>
+                    <div class="stat-tile"><span>TOTAL</span><strong id="totalCount">0</strong></div>
+                    <div class="stat-tile"><span>SENT</span><strong id="sentCount" class="sent-num">0</strong></div>
+                    <div class="stat-tile"><span>FAILED</span><strong id="failedCount" class="fail-num">0</strong></div>
+                    <div class="stat-tile"><span>LEFT</span><strong id="remainingCount" class="rem-num">0</strong></div>
                 </div>
 
-                <div class="progress-track">
-                    <div id="progressBar" class="progress-fill"></div>
+                <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+
+                <div class="btn-row-2">
+                    <button id="sendButton" class="primary-send-btn" type="button" onclick="sendBatch()"><i class="fa-solid fa-paper-plane"></i> Send All</button>
+                    <button id="stopButton" class="secondary-stop-btn" type="button" onclick="stopSending()" disabled><i class="fa-solid fa-stop"></i> Stop</button>
                 </div>
-
-                <div id="status" class="status">Ready to send</div>
-
-                <button id="sendButton" class="primary-send-btn" type="button" onclick="sendBatch()">
-                    <i class="fa-solid fa-paper-plane"></i>
-                    Send All
-                </button>
-
-                <button id="stopButton" class="secondary-stop-btn" type="button" onclick="stopSending()" disabled>
-                    <i class="fa-solid fa-stop"></i>
-                    Stop Sending
-                </button>
             </section>
 
             <section class="panel-card">
                 <div class="panel-title">
-                    <div class="panel-title-left">
-                        <i class="fa-solid fa-list-check"></i>
-                        <span>Live Delivery Feed</span>
-                    </div>
-                    <button type="button" class="btn-mini" onclick="exportDeliveryCsv()">
-                        <i class="fa-solid fa-download"></i> Export CSV
-                    </button>
+                    <div class="panel-title-left"><i class="fa-solid fa-list-check"></i><span>Live Delivery Feed</span></div>
+                    <button type="button" class="btn-mini" onclick="exportDeliveryCsv()"><i class="fa-solid fa-download"></i> Export</button>
                 </div>
-
-                <div id="liveFeed" class="feed-list">
-                    <div style="color:#64748b;text-align:center;padding:12px 0;">No delivery activity yet.</div>
-                </div>
+                <div id="liveFeed" class="feed-list"><div style="color:#64748b;text-align:center;padding:8px 0;">No delivery activity yet.</div></div>
             </section>
         </div>
-
     </div>
-
 </main>
 
-
-<!-- PREVIEW MODAL -->
 <div id="previewModal" class="preview-modal" onclick="closePreviewModal()">
     <div class="preview-box" onclick="event.stopPropagation()">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>Message Preview</strong>
-            <button type="button" class="btn-mini" onclick="closePreviewModal()">Close</button>
-        </div>
-        <div id="previewSubject" style="font-size:13px;font-weight:600;margin-top:10px;color:#0f172a;"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;"><strong>Message Preview</strong><button type="button" class="btn-mini" onclick="closePreviewModal()">Close</button></div>
+        <div id="previewSubject" style="font-size:12.5px;font-weight:600;margin-top:8px;color:#0f172a;"></div>
         <div id="previewBody" class="preview-body"></div>
     </div>
 </div>
 
-
-<!-- COMPLETION POPUP -->
 <div id="completeModal" class="complete-modal">
     <div class="complete-box" id="completeBox">
-        <div class="complete-icon">
-            <i class="fa-solid fa-circle-check"></i>
-        </div>
+        <div class="complete-icon"><i class="fa-solid fa-circle-check"></i></div>
         <div class="complete-title">sending compleate Babu❤️</div>
         <div id="completeDetails" class="complete-details">All emails have been processed.</div>
         <button type="button" class="complete-button" onclick="closeCompletePopup()">OK</button>
     </div>
 </div>
 
-
 <div id="toast" class="toast"></div>
 
-
 <script>
-
 const MAX_RECIPIENTS = 30;
 const TURNSTILE_SITE_KEY = {{ turnstile_site_key | tojson }};
 
@@ -894,343 +312,186 @@ const PRESET_CONFIGS = {
 };
 
 const SEO_TEMPLATES = {
-    seo_1: {
-        subject: "Website quote",
-        body: "Your website looks professional; however, it does not rank on Google's first page. May I send you the quote by email?"
-    },
-    seo_2: {
-        subject: "Website quote",
-        body: "Your website has a great design, but it is not ranking on Google's first page. Can I email you the quote?"
-    },
-    seo_3: {
-        subject: "Website quote",
-        body: "Your site looks impressive, yet it does not appear on Google's first page. May I share the quote by email?"
-    },
-    seo_4: {
-        subject: "Website quote",
-        body: "Your website has a clean layout, but its position on Google's first page needs improvement. Can I send the quote by email?"
-    },
-    seo_5: {
-        subject: "Website quote",
-        body: "Your website looks excellent; however, it is not listed on Google's first page. May I email you the quote?"
-    },
-    seo_6: {
-        subject: "Website quote",
-        body: "Your site has a modern design, but it does not rank on Google's first page. Can I forward the quote by email?"
-    },
-    seo_7: {
-        subject: "Website quote",
-        body: "Your website looks well-designed, yet it is missing from Google's first-page results. May I share the quote by email?"
-    },
-    seo_8: {
-        subject: "Website quote",
-        body: "Your site has an attractive appearance, but it does not rank well on Google. Can I email you the quote?"
-    },
-    seo_9: {
-        subject: "Website quote",
-        body: "Your website looks impressive, but its Google first page ranking could improve. May I send you the quote?"
-    },
-    seo_10: {
-        subject: "Website quote",
-        body: "Your website has a professional look, but it is not appearing on Google's first page. Can I share the quote by email?"
-    }
+    seo_1: { subject: "report", body: "Your website looks professional; however, it does not rank on Google's first page. May I send you the quote by email?" },
+    seo_2: { subject: "report", body: "Your website has a great design, but it is not ranking on Google's first page. Can I email you the quote?" },
+    seo_3: { subject: "report", body: "Your site looks impressive, yet it does not appear on Google's first page. May I share the quote by email?" },
+    seo_4: { subject: "report", body: "Your website has a clean layout, but its position on Google's first page needs improvement. Can I send the quote by email?" },
+    seo_5: { subject: "report", body: "Your website looks excellent; however, it is not listed on Google's first page. May I email you the quote?" },
+    seo_6: { subject: "report", body: "Your site has a modern design, but it does not rank on Google's first page. Can I forward the quote by email?" },
+    seo_7: { subject: "report", body: "Your website looks well-designed, yet it is missing from Google's first-page results. May I share the quote by email?" },
+    seo_8: { subject: "report", body: "Your site has an attractive appearance, but it does not rank well on Google. Can I email you the quote?" },
+    seo_9: { subject: "report", body: "Your website looks impressive, but its Google first page ranking could improve. May I send you the quote?" },
+    seo_10: { subject: "report", body: "Your website has a professional look, but it is not appearing on Google's first page. Can I share the quote by email?" },
+    seo_11: { subject: "Quick note about {{domain}}", body: "Hi {{first_name}},\n\nI was checking search results for your industry and noticed a few simple improvements that could help {{domain}} get more organic visits.\n\nWould you be open to a short summary?" },
+    seo_12: { subject: "Question regarding {{domain}}", body: "Hi {{first_name}},\n\nYour site {{domain}} looks great, though a few key pages are currently missing from the first page of search results.\n\nCan I share a quick overview with you?" }
 };
 
-let sending = false;
-let stopRequested = false;
-let currentController = null;
-let bodyMode = "plain";
-let attachmentsList = [];
-let deliveryLog = [];
-let turnstileToken = "";
-let turnstileWidgetId = null;
-
+let sending = false, stopRequested = false, currentController = null, bodyMode = "plain", attachmentsList = [], deliveryLog = [], turnstileToken = "", turnstileWidgetId = null;
 
 function forceBlankMessageBody() {
-    const body = document.getElementById("messageBody");
-    if (body) {
-        body.value = "";
-        body.defaultValue = "";
-    }
+    const b = document.getElementById("messageBody");
+    if (b) { b.value = ""; b.defaultValue = ""; }
 }
-
-document.addEventListener("DOMContentLoaded", function() {
-    forceBlankMessageBody();
-    setTimeout(forceBlankMessageBody, 50);
-    setTimeout(forceBlankMessageBody, 300);
-    updateEndpointLabel();
-    initTurnstileBackground();
-});
-
-window.addEventListener("pageshow", function() {
-    forceBlankMessageBody();
-    initTurnstileBackground();
-});
-
+document.addEventListener("DOMContentLoaded", () => { forceBlankMessageBody(); setTimeout(forceBlankMessageBody, 50); updateEndpointLabel(); initTurnstileBackground(); });
+window.addEventListener("pageshow", () => { forceBlankMessageBody(); initTurnstileBackground(); });
 
 function initTurnstileBackground() {
     if (!TURNSTILE_SITE_KEY) return;
     const host = document.getElementById("turnstileHiddenHost");
     if (!host) return;
-    if (!window.turnstile || typeof window.turnstile.render !== "function") {
-        setTimeout(initTurnstileBackground, 200);
-        return;
-    }
-    if (turnstileWidgetId !== null) {
-        try { window.turnstile.reset(turnstileWidgetId); } catch (e) {}
-        return;
-    }
+    if (!window.turnstile || typeof window.turnstile.render !== "function") { setTimeout(initTurnstileBackground, 200); return; }
+    if (turnstileWidgetId !== null) { try { window.turnstile.reset(turnstileWidgetId); } catch (e) {} return; }
     try {
         turnstileWidgetId = window.turnstile.render(host, {
-            sitekey: TURNSTILE_SITE_KEY,
-            size: "compact",
-            callback: function(token) { turnstileToken = token || ""; },
-            "expired-callback": function() { turnstileToken = ""; refreshTurnstileToken(); },
-            "error-callback": function() { turnstileToken = ""; }
+            sitekey: TURNSTILE_SITE_KEY, size: "compact",
+            callback: t => { turnstileToken = t || ""; },
+            "expired-callback": () => { turnstileToken = ""; refreshTurnstileToken(); },
+            "error-callback": () => { turnstileToken = ""; }
         });
     } catch (e) {}
 }
-
-function refreshTurnstileToken() {
-    turnstileToken = "";
-    if (!TURNSTILE_SITE_KEY || !window.turnstile || turnstileWidgetId === null) return;
-    try { window.turnstile.reset(turnstileWidgetId); } catch (e) {}
-}
-
+function refreshTurnstileToken() { turnstileToken = ""; if (TURNSTILE_SITE_KEY && window.turnstile && turnstileWidgetId !== null) { try { window.turnstile.reset(turnstileWidgetId); } catch (e) {} } }
 async function getReadyTurnstileToken(timeoutMs = 300) {
     if (!TURNSTILE_SITE_KEY) return "";
-    if (!turnstileToken) {
-        initTurnstileBackground();
-        refreshTurnstileToken();
-    }
+    if (!turnstileToken) { initTurnstileBackground(); refreshTurnstileToken(); }
     const start = Date.now();
-    while (!turnstileToken && (Date.now() - start) < timeoutMs) {
-        await new Promise((r) => setTimeout(r, 50));
-    }
+    while (!turnstileToken && (Date.now() - start) < timeoutMs) await new Promise(r => setTimeout(r, 50));
     return turnstileToken || "";
 }
 
-
 function togglePassword() {
-    const input = document.getElementById("appPassword");
-    const icon = document.getElementById("passwordIcon");
-    if (input.type === "password") {
-        input.type = "text";
-        icon.className = "fa-regular fa-eye-slash";
-    } else {
-        input.type = "password";
-        icon.className = "fa-regular fa-eye";
-    }
+    const i = document.getElementById("appPassword"), ic = document.getElementById("passwordIcon");
+    i.type = i.type === "password" ? "text" : "password";
+    ic.className = i.type === "password" ? "fa-regular fa-eye" : "fa-regular fa-eye-slash";
 }
-
 function toggleAdvancedSmtp() {
-    const panel = document.getElementById("advancedSmtpPanel");
-    panel.style.display = panel.style.display === "none" ? "block" : "none";
+    const p = document.getElementById("advancedSmtpPanel");
+    p.style.display = p.style.display === "none" ? "block" : "none";
 }
-
 function applySmtpPreset() {
-    const preset = document.getElementById("smtpPreset").value;
-    const cfg = PRESET_CONFIGS[preset];
+    const cfg = PRESET_CONFIGS[document.getElementById("smtpPreset").value];
     if (!cfg) return;
     document.getElementById("smtpHost").value = cfg.host;
     document.getElementById("smtpPort").value = String(cfg.port);
     document.getElementById("securityMode").value = cfg.mode;
     updateEndpointLabel();
 }
-
 function updateEndpointLabel() {
-    const host = (document.getElementById("smtpHost").value || "smtp.gmail.com").trim();
-    const port = (document.getElementById("smtpPort").value || "587").trim();
-    const mode = document.getElementById("securityMode").value || "STARTTLS";
-    document.getElementById("smtpEndpointLabel").textContent = `${host}:${port} ${mode}`;
+    document.getElementById("smtpEndpointLabel").textContent = `${(document.getElementById("smtpHost").value || "smtp.gmail.com").trim()}:${(document.getElementById("smtpPort").value || "587").trim()} ${document.getElementById("securityMode").value || "STARTTLS"}`;
 }
-
 function getSmtpPayload() {
     const gmail = document.getElementById("gmail").value.trim();
-    const authUser = document.getElementById("authUsername").value.trim();
     return {
         smtp_preset: document.getElementById("smtpPreset").value,
         security_mode: document.getElementById("securityMode").value,
         smtp_host: document.getElementById("smtpHost").value.trim(),
         smtp_port: parseInt(document.getElementById("smtpPort").value || "587", 10),
-        auth_username: authUser || gmail,
-        gmail: gmail,
+        auth_username: document.getElementById("authUsername").value.trim() || gmail,
+        gmail,
         app_password: document.getElementById("appPassword").value.trim(),
         reply_to: document.getElementById("replyTo").value.trim(),
         list_unsubscribe: document.getElementById("listUnsubscribe").value.trim(),
         auto_fallback: document.getElementById("autoFallback").checked,
-        batch_size: parseInt(document.getElementById("batchSizeInput").value || "10", 10),
-        delay_ms: parseInt(document.getElementById("delayMsInput").value || "270", 10),
-        jitter_ms: parseInt(document.getElementById("jitterMsInput").value || "90", 10)
+        batch_size: parseInt(document.getElementById("batchSizeInput").value || "8", 10),
+        delay_ms: parseInt(document.getElementById("delayMsInput").value || "1100", 10),
+        jitter_ms: parseInt(document.getElementById("jitterMsInput").value || "650", 10)
     };
 }
-
 async function testSmtpConnection() {
     const badge = document.getElementById("smtpStatusBadge");
-    badge.className = "smtp-status-pill";
-    badge.textContent = "Testing...";
-
+    badge.className = "smtp-status-pill"; badge.textContent = "Testing...";
     try {
-        const res = await fetch("/test-smtp", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(getSmtpPayload())
-        });
+        const res = await fetch("/test-smtp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(getSmtpPayload()) });
         const data = await res.json();
-        if (res.ok && data.success) {
-            badge.className = "smtp-status-pill";
-            badge.textContent = data.message || "Connected";
-            showToast(data.message || "SMTP connected");
-        } else {
-            badge.className = "smtp-status-pill err";
-            badge.textContent = "Failed";
-            showToast(data.message || "SMTP test failed");
-        }
+        badge.className = res.ok && data.success ? "smtp-status-pill" : "smtp-status-pill err";
+        badge.textContent = res.ok && data.success ? (data.message || "Connected") : "Failed";
+        showToast(data.message || (res.ok ? "Connected" : "SMTP test failed"));
     } catch (e) {
-        badge.className = "smtp-status-pill err";
-        badge.textContent = "Error";
-        showToast("Could not test SMTP connection");
+        badge.className = "smtp-status-pill err"; badge.textContent = "Error"; showToast("Could not test SMTP connection");
     }
 }
-
 
 function setBodyMode(mode) {
     bodyMode = mode === "html" ? "html" : "plain";
     document.getElementById("tabPlain").classList.toggle("active", bodyMode === "plain");
     document.getElementById("tabHtml").classList.toggle("active", bodyMode === "html");
 }
-
 function applySeoTemplate() {
-    const key = document.getElementById("seoTemplateSelect").value;
-    if (!key || !SEO_TEMPLATES[key]) return;
-    const tpl = SEO_TEMPLATES[key];
+    const tpl = SEO_TEMPLATES[document.getElementById("seoTemplateSelect").value];
+    if (!tpl) return;
     const subjEl = document.getElementById("subject");
-    const bodyEl = document.getElementById("messageBody");
-
-    if (!subjEl.value.trim()) {
-        subjEl.value = tpl.subject;
-    }
-    bodyEl.value = tpl.body;
+    if (!subjEl.value.trim()) subjEl.value = tpl.subject;
+    document.getElementById("messageBody").value = tpl.body;
 }
-
 function insertToken(token) {
     const ta = document.getElementById("messageBody");
-    const start = ta.selectionStart || ta.value.length;
-    const end = ta.selectionEnd || ta.value.length;
-    ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+    const s = ta.selectionStart || ta.value.length, e = ta.selectionEnd || ta.value.length;
+    ta.value = ta.value.slice(0, s) + token + ta.value.slice(e);
     ta.focus();
 }
-
 function openPreviewModal() {
-    const firstRec = getRecipients()[0] || { email: "client@example.com", name: "Alex" };
-    const domain = firstRec.email.split("@")[1] || "example.com";
-    const firstName = (firstRec.name || "there").split(" ")[0];
-
-    const resolvePreview = (str) => str
-        .replace(/\{\{name\}\}/g, firstRec.name || "there")
-        .replace(/\{\{first_name\}\}/g, firstName)
-        .replace(/\{\{email\}\}/g, firstRec.email)
-        .replace(/\{\{domain\}\}/g, domain);
-
-    document.getElementById("previewSubject").textContent =
-        "Subject: " + resolvePreview(document.getElementById("subject").value || "(No subject)");
-    document.getElementById("previewBody").textContent =
-        resolvePreview(document.getElementById("messageBody").value || "(Empty body)");
+    const rec = getRecipients()[0] || { email: "client@example.com", name: "Alex" };
+    const domain = rec.email.split("@")[1] || "example.com";
+    const firstName = (rec.name || "there").split(" ")[0];
+    const resolve = str => str.replace(/\{\{name\}\}/g, rec.name || "there").replace(/\{\{first_name\}\}/g, firstName).replace(/\{\{email\}\}/g, rec.email).replace(/\{\{domain\}\}/g, domain);
+    document.getElementById("previewSubject").textContent = "Subject: " + resolve(document.getElementById("subject").value || "(No subject)");
+    document.getElementById("previewBody").textContent = resolve(document.getElementById("messageBody").value || "(Empty body)");
     document.getElementById("previewModal").classList.add("open");
 }
-
-function closePreviewModal() {
-    document.getElementById("previewModal").classList.remove("open");
-}
-
+function closePreviewModal() { document.getElementById("previewModal").classList.remove("open"); }
 
 function handleFilesSelected(event) {
     const files = Array.from(event.target.files || []);
     attachmentsList = [];
-    const summaryEl = document.getElementById("attachmentSummary");
-
-    if (!files.length) {
-        summaryEl.textContent = "";
-        return;
-    }
-
+    const sum = document.getElementById("attachmentSummary");
+    if (!files.length) { sum.textContent = ""; return; }
     let loaded = 0;
     for (const file of files) {
-        if (file.size > 3 * 1024 * 1024) {
-            showToast(`Skipped ${file.name} (> 3MB limit)`);
-            continue;
-        }
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const result = String(e.target.result || "");
-            const b64 = result.includes(",") ? result.split(",")[1] : "";
-            if (b64) {
-                attachmentsList.push({
-                    name: file.name,
-                    type: file.type || "application/octet-stream",
-                    data_base64: b64
-                });
-            }
+        if (file.size > 3 * 1024 * 1024) { showToast(`Skipped ${file.name} (> 3MB)`); continue; }
+        const r = new FileReader();
+        r.onload = e => {
+            const res = String(e.target.result || ""), b64 = res.includes(",") ? res.split(",")[1] : "";
+            if (b64) attachmentsList.push({ name: file.name, type: file.type || "application/octet-stream", data_base64: b64 });
             loaded++;
-            if (loaded === files.length || attachmentsList.length) {
-                summaryEl.textContent = `${attachmentsList.length} file(s) attached`;
-            }
+            if (loaded === files.length || attachmentsList.length) sum.textContent = `${attachmentsList.length} file(s)`;
         };
-        reader.readAsDataURL(file);
+        r.readAsDataURL(file);
     }
 }
 
-
-function isValidEmail(email) {
-    return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email);
-}
-
+function isValidEmail(email) { return /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email); }
 function parseRecipientLine(piece) {
     const raw = String(piece || "").trim();
     if (!raw) return null;
-
-    const angleMatch = raw.match(/^(.*?)\s*<([^>]+)>\s*$/);
-    if (angleMatch) {
-        const name = angleMatch[1].replace(/^["']|["']$/g, "").trim();
-        const email = angleMatch[2].trim().toLowerCase();
-        return isValidEmail(email) ? { email, name } : null;
+    const m = raw.match(/^(.*?)\s*<([^>]+)>\s*$/);
+    if (m) {
+        const email = m[2].trim().toLowerCase();
+        return isValidEmail(email) ? { email, name: m[1].replace(/^["']|["']$/g, "").trim() } : null;
     }
-
     const email = raw.toLowerCase();
     return isValidEmail(email) ? { email, name: "" } : null;
 }
-
 function getRecipients() {
-    const value = document.getElementById("recipients").value;
-    const pieces = value.split(/[\r\n,;]+/);
-    const unique = [];
-    const seen = new Set();
-
-    for (const piece of pieces) {
-        const parsed = parseRecipientLine(piece);
-        if (!parsed) continue;
-        if (!seen.has(parsed.email)) {
-            seen.add(parsed.email);
-            unique.push(parsed);
-        }
+    const pieces = document.getElementById("recipients").value.split(/[\r\n,;]+/);
+    const unique = [], seen = new Set();
+    for (const p of pieces) {
+        const parsed = parseRecipientLine(p);
+        if (parsed && !seen.has(parsed.email)) { seen.add(parsed.email); unique.push(parsed); }
     }
-
     return unique.slice(0, MAX_RECIPIENTS);
 }
-
 function handleCsvImport(event) {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const text = String(e.target.result || "");
+    const r = new FileReader();
+    r.onload = e => {
         const lines = [];
-        for (const line of text.split(/\r?\n/)) {
-            const cols = line.split(/[,\t;]/).map((c) => c.trim().replace(/^["']|["']$/g, ""));
-            const foundEmail = cols.find((c) => isValidEmail(c.toLowerCase()));
-            if (foundEmail) {
-                const foundName = cols.find((c) => c !== foundEmail && !c.includes("@")) || "";
-                lines.push(foundName ? `${foundName} <${foundEmail.toLowerCase()}>` : foundEmail.toLowerCase());
+        for (const line of String(e.target.result || "").split(/\r?\n/)) {
+            const cols = line.split(/[,\t;]/).map(c => c.trim().replace(/^["']|["']$/g, ""));
+            const em = cols.find(c => isValidEmail(c.toLowerCase()));
+            if (em) {
+                const nm = cols.find(c => c !== em && !c.includes("@")) || "";
+                lines.push(nm ? `${nm} <${em.toLowerCase()}>` : em.toLowerCase());
             }
         }
         if (lines.length) {
@@ -1240,22 +501,10 @@ function handleCsvImport(event) {
             showToast(`Imported ${lines.length} recipient(s)`);
         }
     };
-    reader.readAsText(file);
+    r.readAsText(file);
 }
-
-function clearRecipients() {
-    document.getElementById("recipients").value = "";
-    updateRecipientCount();
-}
-
-function chunkArray(list, size) {
-    const chunks = [];
-    for (let i = 0; i < list.length; i += size) {
-        chunks.push(list.slice(i, i + size));
-    }
-    return chunks;
-}
-
+function clearRecipients() { document.getElementById("recipients").value = ""; updateRecipientCount(); }
+function chunkArray(list, size) { const c = []; for (let i = 0; i < list.length; i += size) c.push(list.slice(i, i + size)); return c; }
 function updateRecipientCount() {
     const list = getRecipients();
     document.getElementById("recipientCount").textContent = list.length + " found";
@@ -1265,328 +514,145 @@ function updateRecipientCount() {
         setStatus("Ready to send");
     }
 }
-
 document.getElementById("recipients").addEventListener("input", updateRecipientCount);
 
-
 function appendFeedEntry(email, ok, detail) {
-    const now = new Date();
-    const ts = now.toTimeString().slice(0, 8);
+    const ts = new Date().toTimeString().slice(0, 8);
     deliveryLog.push({ timestamp: ts, email, status: ok ? "Sent" : "Failed", detail: detail || "" });
-
     const feed = document.getElementById("liveFeed");
-    if (deliveryLog.length === 1) {
-        feed.innerHTML = "";
-    }
+    if (deliveryLog.length === 1) feed.innerHTML = "";
     const row = document.createElement("div");
     row.className = "feed-item";
-    row.innerHTML = `
-        <span class="feed-email">${escapeHtml(email)}</span>
-        <span class="${ok ? "feed-tag-ok" : "feed-tag-err"}">${ok ? "Sent" : "Failed"} • ${ts}</span>
-    `;
+    row.innerHTML = `<span class="feed-email">${escapeHtml(email)}</span><span class="${ok ? "feed-tag-ok" : "feed-tag-err"}">${ok ? "Sent" : "Failed"} • ${ts}</span>`;
     feed.prepend(row);
 }
-
 function exportDeliveryCsv() {
-    if (!deliveryLog.length) {
-        showToast("No delivery records to export.");
-        return;
-    }
-    const csvRows = ["Timestamp,Email,Status,Detail"];
-    for (const item of deliveryLog) {
-        csvRows.push(`"${item.timestamp}","${item.email}","${item.status}","${(item.detail || "").replace(/"/g, '""')}"`);
-    }
-    const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "delivery-log.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    if (!deliveryLog.length) { showToast("No delivery records to export."); return; }
+    const rows = ["Timestamp,Email,Status,Detail", ...deliveryLog.map(i => `"${i.timestamp}","${i.email}","${i.status}","${(i.detail || "").replace(/"/g, '""')}"`)];
+    const url = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" }));
+    const a = document.createElement("a"); a.href = url; a.download = "delivery-log.csv"; a.click(); URL.revokeObjectURL(url);
 }
-
-function escapeHtml(str) {
-    return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-}
-
-
-function setStatus(message, type = "") {
-    const status = document.getElementById("status");
-    status.textContent = message;
-    status.className = "status " + type;
-}
-
+function escapeHtml(s) { return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function setStatus(msg, type = "") { const s = document.getElementById("status"); s.textContent = msg; s.className = "status " + type; }
 function updateProgress(total, sent, failed, remaining) {
-    const completed = sent + failed;
-    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
-
+    const pct = total > 0 ? Math.round(((sent + failed) / total) * 100) : 0;
     document.getElementById("totalCount").textContent = total;
     document.getElementById("sentCount").textContent = sent;
     document.getElementById("failedCount").textContent = failed;
     document.getElementById("remainingCount").textContent = remaining;
-    document.getElementById("progressBar").style.width = percent + "%";
+    document.getElementById("progressBar").style.width = pct + "%";
 }
-
-
 function showCompletePopup(sent, failed) {
-    document.getElementById("completeDetails").textContent =
-        `Completed successfully (${sent} sent${failed ? ` • ${failed} failed` : ""})`;
+    document.getElementById("completeDetails").textContent = `Completed successfully (${sent} sent${failed ? ` • ${failed} failed` : ""})`;
     document.getElementById("completeModal").classList.add("show");
 }
-
-function closeCompletePopup() {
-    document.getElementById("completeModal").classList.remove("show");
-}
-
-document.addEventListener("click", function() {
-    const modal = document.getElementById("completeModal");
-    if (modal && modal.classList.contains("show")) {
-        closeCompletePopup();
-    }
-});
-
-document.addEventListener("keydown", function() {
-    const modal = document.getElementById("completeModal");
-    if (modal && modal.classList.contains("show")) {
-        closeCompletePopup();
-    }
-});
-
+function closeCompletePopup() { document.getElementById("completeModal").classList.remove("show"); }
+document.addEventListener("click", () => { const m = document.getElementById("completeModal"); if (m && m.classList.contains("show")) closeCompletePopup(); });
+document.addEventListener("keydown", () => { const m = document.getElementById("completeModal"); if (m && m.classList.contains("show")) closeCompletePopup(); });
 
 function waitMs(ms) {
-    return new Promise((resolve) => {
-        const timer = setTimeout(resolve, ms);
-        const checkInterval = setInterval(() => {
-            if (stopRequested) {
-                clearTimeout(timer);
-                clearInterval(checkInterval);
-                resolve();
-            }
-        }, 40);
+    return new Promise(resolve => {
+        const t = setTimeout(resolve, ms);
+        const iv = setInterval(() => { if (stopRequested) { clearTimeout(t); clearInterval(iv); resolve(); } }, 40);
     });
 }
-
-
 async function postBatchWithRetry(payload, maxRetries = 4) {
     let lastError = null;
-
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        if (stopRequested) {
-            throw new DOMException("Aborted", "AbortError");
-        }
-
+        if (stopRequested) throw new DOMException("Aborted", "AbortError");
         currentController = new AbortController();
-        const reqTimeout = setTimeout(() => {
-            if (currentController) {
-                currentController.abort();
-            }
-        }, 20000);
-
+        const reqTimeout = setTimeout(() => { if (currentController) currentController.abort(); }, 25000);
         try {
-            const response = await fetch("/send-batch", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                signal: currentController.signal,
-                body: JSON.stringify(payload)
-            });
-
+            const response = await fetch("/send-batch", { method: "POST", headers: { "Content-Type": "application/json" }, signal: currentController.signal, body: JSON.stringify(payload) });
             clearTimeout(reqTimeout);
-
-            let data = null;
-            try { data = await response.json(); } catch (e) { data = null; }
-
-            if (data && data.auth_error) {
-                throw new Error(data.message || "SMTP authentication failed.");
-            }
-            if (!response.ok || !data || data.success === false) {
-                throw new Error((data && data.message) || "Batch request failed.");
-            }
+            let data = null; try { data = await response.json(); } catch (e) {}
+            if (data && data.auth_error) throw new Error(data.message || "SMTP authentication failed.");
+            if (!response.ok || !data || data.success === false) throw new Error((data && data.message) || "Batch request failed.");
             return data;
         } catch (err) {
             clearTimeout(reqTimeout);
-            if (stopRequested) {
-                throw new DOMException("Aborted", "AbortError");
-            }
+            if (stopRequested) throw new DOMException("Aborted", "AbortError");
             lastError = err;
-            if (attempt < maxRetries) {
-                await waitMs(80);
-            }
+            if (attempt < maxRetries) await waitMs(120);
         }
     }
-
-    throw lastError || new Error("Unable to send batch after retries.");
+    throw lastError || new Error("Unable to send batch.");
 }
 
 async function sendBatch() {
     if (sending) return;
-
     const smtpCfg = getSmtpPayload();
     const senderName = document.getElementById("senderName").value.trim();
-    const gmail = smtpCfg.gmail;
-    const appPassword = smtpCfg.app_password;
     const subject = document.getElementById("subject").value.trim();
     const body = document.getElementById("messageBody").value;
     const recipients = getRecipients();
 
-    if (!senderName) {
-        showToast("Enter Sender Name.");
-        return;
-    }
-    if (!isValidEmail(gmail)) {
-        showToast("Enter a valid Sender Email / Gmail.");
-        return;
-    }
-    if (!appPassword) {
-        showToast("Enter App / SMTP Password.");
-        return;
-    }
-    if (!subject) {
-        showToast("Enter email subject.");
-        return;
-    }
-    if (!body.trim()) {
-        showToast("Enter message body.");
-        return;
-    }
-    if (!recipients.length) {
-        showToast("Add at least one valid recipient.");
-        return;
-    }
+    if (!senderName) return showToast("Enter Sender Name.");
+    if (!isValidEmail(smtpCfg.gmail)) return showToast("Enter a valid Sender Email.");
+    if (!smtpCfg.app_password) return showToast("Enter App / SMTP Password.");
+    if (!subject) return showToast("Enter email subject.");
+    if (!body.trim()) return showToast("Enter message body.");
+    if (!recipients.length) return showToast("Add at least one valid recipient.");
 
-    const batchSize = Math.max(1, Math.min(smtpCfg.batch_size || 10, 15));
-    const batches = chunkArray(recipients, batchSize);
+    const batches = chunkArray(recipients, Math.max(1, Math.min(smtpCfg.batch_size || 8, 15)));
     const total = recipients.length;
-    const totalBatches = batches.length;
+    let totalSent = 0, totalFailed = 0;
 
-    let totalSent = 0;
-    let totalFailed = 0;
-    let totalRemaining = total;
-
-    sending = true;
-    stopRequested = false;
-    deliveryLog = [];
+    sending = true; stopRequested = false; deliveryLog = [];
     document.getElementById("liveFeed").innerHTML = "";
-
-    const sendButton = document.getElementById("sendButton");
-    const stopButton = document.getElementById("stopButton");
-    sendButton.disabled = true;
-    stopButton.disabled = false;
-
+    document.getElementById("sendButton").disabled = true;
+    document.getElementById("stopButton").disabled = false;
     updateProgress(total, 0, 0, total);
 
     try {
-        const activeToken = TURNSTILE_SITE_KEY
-            ? await getReadyTurnstileToken(300)
-            : "";
-
-        for (let b = 0; b < totalBatches; b++) {
-            if (stopRequested) {
-                throw new DOMException("Aborted", "AbortError");
+        const activeToken = TURNSTILE_SITE_KEY ? await getReadyTurnstileToken(300) : "";
+        for (let b = 0; b < batches.length; b++) {
+            if (stopRequested) throw new DOMException("Aborted", "AbortError");
+            setStatus(`Sending ${totalSent}/${total} (${b + 1}/${batches.length})...`, "sending");
+            const data = await postBatchWithRetry({
+                ...smtpCfg, sender_name: senderName, subject, body, body_mode: bodyMode,
+                attachments: attachmentsList, recipients: batches[b],
+                turnstile_token: b === 0 ? activeToken : "", skip_turnstile: b > 0
+            }, 4);
+            for (const s of (data.sent || [])) appendFeedEntry(s, true, "OK");
+            for (const f of (data.failed || [])) {
+                const em = typeof f === "string" ? f : (f.email || "");
+                if (em) appendFeedEntry(em, false, typeof f === "string" ? "Failed" : (f.error || "Failed"));
             }
-
-            const batchNumber = b + 1;
-            const currentChunk = batches[b];
-
-            setStatus(
-                `Sending ${totalSent}/${total} (Batch ${batchNumber}/${totalBatches})...`,
-                "sending"
-            );
-
-            const data = await postBatchWithRetry(
-                {
-                    ...smtpCfg,
-                    sender_name: senderName,
-                    subject: subject,
-                    body: body,
-                    body_mode: bodyMode,
-                    attachments: attachmentsList,
-                    recipients: currentChunk,
-                    turnstile_token: b === 0 ? activeToken : "",
-                    skip_turnstile: b > 0
-                },
-                4
-            );
-
-            const sentArr = Array.isArray(data.sent) ? data.sent : [];
-            const failedArr = Array.isArray(data.failed) ? data.failed : [];
-
-            for (const sEmail of sentArr) {
-                appendFeedEntry(sEmail, true, "OK");
-            }
-            for (const fObj of failedArr) {
-                const fEmail = typeof fObj === "string" ? fObj : (fObj.email || "");
-                const fErr = typeof fObj === "string" ? "Failed" : (fObj.error || "Failed");
-                if (fEmail) appendFeedEntry(fEmail, false, fErr);
-            }
-
-            totalSent += sentArr.length;
-            totalFailed += failedArr.length;
-            totalRemaining = Math.max(0, total - (totalSent + totalFailed));
-
-            updateProgress(total, totalSent, totalFailed, totalRemaining);
-            setStatus(
-                `Sent ${totalSent}/${total} (Batch ${batchNumber}/${totalBatches})...`,
-                "sending"
-            );
-
-            if (batchNumber < totalBatches && !stopRequested) {
-                await waitMs(120);
-            }
+            totalSent += (data.sent || []).length;
+            totalFailed += (data.failed || []).length;
+            updateProgress(total, totalSent, totalFailed, Math.max(0, total - totalSent - totalFailed));
+            if (b + 1 < batches.length && !stopRequested) await waitMs(350);
         }
-
         if (!stopRequested) {
-            setStatus(`Completed successfully (${totalSent} sent)`, "success");
+            setStatus(`Completed (${totalSent} sent)`, "success");
             showCompletePopup(totalSent, totalFailed);
         }
-
     } catch (error) {
-        if (error.name === "AbortError" || stopRequested) {
-            setStatus("Sending stopped.", "error");
-            showToast("Sending stopped.");
-        } else {
-            setStatus(error.message || "Connection error.", "error");
-            showToast(error.message || "Unable to contact server.");
-        }
+        if (error.name === "AbortError" || stopRequested) { setStatus("Sending stopped.", "error"); showToast("Sending stopped."); }
+        else { setStatus(error.message || "Connection error.", "error"); showToast(error.message || "Server error."); }
     }
 
     refreshTurnstileToken();
-    sending = false;
-    stopRequested = false;
-    currentController = null;
-    sendButton.disabled = false;
-    stopButton.disabled = true;
+    sending = false; stopRequested = false; currentController = null;
+    document.getElementById("sendButton").disabled = false;
+    document.getElementById("stopButton").disabled = true;
 }
-
 
 function stopSending() {
     if (!sending) return;
     stopRequested = true;
-    if (currentController) {
-        currentController.abort();
-    }
+    if (currentController) currentController.abort();
     setStatus("Stopping...", "error");
 }
-
-
-function showToast(message) {
-    const toast = document.getElementById("toast");
-    toast.textContent = message;
-    toast.classList.add("show");
-    setTimeout(function() {
-        toast.classList.remove("show");
-    }, 3500);
+function showToast(msg) {
+    const t = document.getElementById("toast"); t.textContent = msg; t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 3200);
 }
-
 
 updateRecipientCount();
 forceBlankMessageBody();
 setStatus("Ready to send");
-
 </script>
-
 </body>
 </html>
