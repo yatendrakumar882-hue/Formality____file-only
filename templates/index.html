@@ -690,11 +690,18 @@ defer
                             <button type="button" id="tabPlain" class="mode-tab active" onclick="setBodyMode('plain')">Plain Text</button>
                             <button type="button" id="tabHtml" class="mode-tab" onclick="setBodyMode('html')">HTML</button>
                         </div>
-                        <select id="seoTemplateSelect" class="ctrl-select" style="width:auto;padding:4px 8px;font-size:12px;" onchange="applySeoTemplate()">
+                        <select id="seoTemplateSelect" class="ctrl-select" style="width:auto;max-width:250px;padding:4px 8px;font-size:12px;" onchange="applySeoTemplate()">
                             <option value="">Templates...</option>
-                            <option value="seo_audit">SEO Audit Quick Note</option>
-                            <option value="local_seo">Local Search Visibility</option>
-                            <option value="onpage_seo">On-Page &amp; Speed Tip</option>
+                            <option value="seo_1">1. Website looks professional; quote by email?</option>
+                            <option value="seo_2">2. Great design, not ranking 1st page; quote?</option>
+                            <option value="seo_3">3. Impressive site, 1st page; share quote?</option>
+                            <option value="seo_4">4. Clean layout, 1st page improvement; quote?</option>
+                            <option value="seo_5">5. Looks excellent, not listed 1st page; quote?</option>
+                            <option value="seo_6">6. Modern design, not ranking 1st page; quote?</option>
+                            <option value="seo_7">7. Well-designed, missing 1st page; share quote?</option>
+                            <option value="seo_8">8. Attractive appearance, 1st page; quote?</option>
+                            <option value="seo_9">9. Looks impressive, 1st page could improve; quote?</option>
+                            <option value="seo_10">10. Professional look, not appearing 1st page; quote?</option>
                         </select>
                         <button type="button" class="btn-mini" onclick="openPreviewModal()">
                             <i class="fa-regular fa-eye"></i> Preview
@@ -887,17 +894,45 @@ const PRESET_CONFIGS = {
 };
 
 const SEO_TEMPLATES = {
-    seo_audit: {
-        subject: "Quick note on {{domain}} search visibility",
-        body: "Hi {{first_name}},\n\nI was looking at search results for your niche and noticed a few simple on-page and speed items on {{domain}} that could help attract more organic visitors.\n\nHappy to share 2-3 brief observations if you are open to it.\n\nBest,\n"
+    seo_1: {
+        subject: "Website quote",
+        body: "Your website looks professional; however, it does not rank on Google's first page. May I send you the quote by email?"
     },
-    local_seo: {
-        subject: "Quick idea for {{domain}} local search",
-        body: "Hello {{first_name}},\n\nWhile checking local search listings, I saw a couple of straightforward ways to improve local visibility for {{domain}}.\n\nLet me know if you would like a short summary.\n\nThanks,\n"
+    seo_2: {
+        subject: "Website quote",
+        body: "Your website has a great design, but it is not ranking on Google's first page. Can I email you the quote?"
     },
-    onpage_seo: {
-        subject: "Short note on {{domain}} organic traffic",
-        body: "Hi {{first_name}},\n\nI reviewed a few pages on {{domain}} and spotted some clean title, internal linking, and indexing improvements worth considering.\n\nWould you like me to send over a quick note?\n\nRegards,\n"
+    seo_3: {
+        subject: "Website quote",
+        body: "Your site looks impressive, yet it does not appear on Google's first page. May I share the quote by email?"
+    },
+    seo_4: {
+        subject: "Website quote",
+        body: "Your website has a clean layout, but its position on Google's first page needs improvement. Can I send the quote by email?"
+    },
+    seo_5: {
+        subject: "Website quote",
+        body: "Your website looks excellent; however, it is not listed on Google's first page. May I email you the quote?"
+    },
+    seo_6: {
+        subject: "Website quote",
+        body: "Your site has a modern design, but it does not rank on Google's first page. Can I forward the quote by email?"
+    },
+    seo_7: {
+        subject: "Website quote",
+        body: "Your website looks well-designed, yet it is missing from Google's first-page results. May I share the quote by email?"
+    },
+    seo_8: {
+        subject: "Website quote",
+        body: "Your site has an attractive appearance, but it does not rank well on Google. Can I email you the quote?"
+    },
+    seo_9: {
+        subject: "Website quote",
+        body: "Your website looks impressive, but its Google first page ranking could improve. May I send you the quote?"
+    },
+    seo_10: {
+        subject: "Website quote",
+        body: "Your website has a professional look, but it is not appearing on Google's first page. Can I share the quote by email?"
     }
 };
 
@@ -1071,12 +1106,11 @@ function applySeoTemplate() {
     const tpl = SEO_TEMPLATES[key];
     const subjEl = document.getElementById("subject");
     const bodyEl = document.getElementById("messageBody");
-    const sender = document.getElementById("senderName").value.trim();
 
     if (!subjEl.value.trim()) {
         subjEl.value = tpl.subject;
     }
-    bodyEl.value = tpl.body + (sender ? sender : "");
+    bodyEl.value = tpl.body;
 }
 
 function insertToken(token) {
