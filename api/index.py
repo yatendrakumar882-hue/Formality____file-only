@@ -23,9 +23,9 @@ TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "").strip()
 TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "").strip()
 
 MAX_RECIPIENTS = 30
-DEFAULT_BATCH_SIZE = 8
-DEFAULT_DELAY_MS = 1100
-DEFAULT_JITTER_MS = 650
+DEFAULT_BATCH_SIZE = 10
+DEFAULT_DELAY_MS = 270
+DEFAULT_JITTER_MS = 90
 MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024
 
 SMTP_PRESETS = {
@@ -102,7 +102,7 @@ def personalize_text(text, recipient_obj):
 def build_message(sender_name, sender_email, recipient_email, subject, body, body_mode="plain", reply_to="", list_unsubscribe="", attachments=None):
     clean_sender = re.sub(r"[\r\n]+", " ", sender_name).strip()
     clean_subject = re.sub(r"[\r\n]+", " ", subject).strip()
-    normalized_body = body.replace("\r\n", "\n").replace("\r", "\n").strip()
+    normalized_body = body.replace("\r\n", "\n").replace("\r", "\n")
     domain_part = sender_email.split("@", 1)[1] if "@" in sender_email else "gmail.com"
     has_attachments = isinstance(attachments, list) and len(attachments) > 0
 
@@ -126,9 +126,10 @@ def build_message(sender_name, sender_email, recipient_email, subject, body, bod
     msg["To"] = recipient_email
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=domain_part)
+    msg["MIME-Version"] = "1.0"
 
     clean_reply = re.sub(r"[\r\n]+", " ", str(reply_to or "")).strip()
-    if clean_reply and valid_email(clean_reply) and clean_reply.lower() != sender_email.lower():
+    if clean_reply and valid_email(clean_reply):
         msg["Reply-To"] = clean_reply
 
     clean_unsub = re.sub(r"[\r\n]+", " ", str(list_unsubscribe or "")).strip()
@@ -344,8 +345,9 @@ def send_batch():
         if isinstance(item, dict):
             r_email = str(item.get("email", "")).strip().lower()
             r_name = re.sub(r"[\r\n]+", " ", str(item.get("name", ""))).strip()
-        elif isinstance(item, str):
-            r_email, r_name = item.strip().lower(), ""
+        elif isinstance(item, (str, bytes)):
+            r_email = item.decode("utf-8", errors="ignore").strip().lower() if isinstance(item, bytes) else item.strip().lower()
+            r_name = ""
         else:
             continue
         if valid_email(r_email) and r_email not in seen:
@@ -385,7 +387,7 @@ def send_batch():
                     close_smtp_quietly(server)
                     server = None
                     if attempt == 0:
-                        time.sleep(0.08)
+                        time.sleep(0.05)
 
             if sent_ok:
                 sent_list.append(r_email)
@@ -400,10 +402,29 @@ def send_batch():
     except smtplib.SMTPAuthenticationError:
         close_smtp_quietly(server)
         return jsonify({"success": False, "auth_error": True, "message": "SMTP authentication failed.", "sent": sent_list, "failed": failed_list}), 401
-    except Exception as exc:
+    except Exception:
+        close_smtp_quietly(server)
+        server = None
+        already_done = set(sent_list) | {item["email"] for item in failed_list}
         for rec_obj in clean_recipients:
-            if rec_obj["email"] not in sent_list and all(f["email"] != rec_obj["email"] for f in failed_list):
-                failed_list.append({"email": rec_obj["email"], "error": str(exc) or "Connection failed"})
+            r_email = rec_obj["email"]
+            if r_email in already_done:
+                continue
+            s_conn = None
+            try:
+                s_conn = open_smtp_session(cfg["host"], cfg["port"], cfg["security_mode"], cfg["auth_username"], app_password, cfg["auto_fallback"])
+                subj = personalize_text(subject_tpl, rec_obj)
+                msg_body = personalize_text(body_tpl, rec_obj)
+                msg = build_message(sender_name, gmail, r_email, subj, msg_body, body_mode, reply_to, list_unsubscribe, attachments if isinstance(attachments, list) else None)
+                s_conn.sendmail(gmail, [r_email], msg.as_string())
+                sent_list.append(r_email)
+            except smtplib.SMTPAuthenticationError:
+                close_smtp_quietly(s_conn)
+                return jsonify({"success": False, "auth_error": True, "message": "SMTP authentication failed.", "sent": sent_list, "failed": failed_list}), 401
+            except Exception as exc:
+                failed_list.append({"email": r_email, "error": str(exc) or "Send failed"})
+            finally:
+                close_smtp_quietly(s_conn)
     finally:
         close_smtp_quietly(server)
 
